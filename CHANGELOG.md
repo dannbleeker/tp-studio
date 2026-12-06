@@ -5,6 +5,18 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 221: audit advisories cleared (cross-spawn, ws, dompurify, minimatch)
+
+`pnpm audit` reported 7 findings (cross-spawn critical and two high, ws high, dompurify high and moderate, minimatch low) and now reports none.
+
+### Changed
+
+- `dompurify` range raised from `^3.4.17` to `^3.5.0` (resolves 3.5.1): the SAFE_FOR_TEMPLATES bypasses.
+- New overrides in `pnpm-workspace.yaml`, each with its advisory and drop condition: `cross-spawn` to `^7.1.1`
+  (Windows injection, only under Stryker's execa) and `ws` to `^8.23.0` (pong memory DoS, only under Storybook).
+- The existing `minimatch` override now targets `^11.0.10` (selector `>=7 <11.0.10`) for the low cache-key advisory.
+- Tooling-only except dompurify; no source change.
+
 ## Session 220: the last `pnpm audit` finding, `minimatch` under Stryker
 
 Session 219 left one moderate finding open: `minimatch` GHSA-g3hv-75wg-m249 under
