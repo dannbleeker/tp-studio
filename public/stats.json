@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-30T19:11:44.151Z",
-  "commit": "339f86d",
+  "generatedAt": "2026-12-06T12:51:02.716Z",
+  "commit": "41ceca9",
   "headline": {
     "linesTsJs": 161596,
     "tests": 5253,
     "lineCoveragePct": 95.32,
-    "commits": 1253,
-    "ageDays": 203,
+    "commits": 1255,
+    "ageDays": 209,
     "trackedFiles": 1259,
     "featureManualPct": 99.6,
     "featureBookPct": 66.3,
@@ -61,35 +61,35 @@
       "total": 3830
     },
     "branches": {
-      "pct": 83.87,
-      "covered": 9970,
+      "pct": 83.88,
+      "covered": 9972,
       "total": 11887
     }
   },
   "tests": {
     "unit": 5151,
     "e2e": 102,
-    "durationMs": 234412,
+    "durationMs": 228012,
     "slowest": [
       {
         "file": "tests/perf/tier1.bench.test.ts",
-        "ms": 8251
+        "ms": 9018
       },
       {
         "file": "tests/perf/validators.bench.test.ts",
-        "ms": 4635
+        "ms": 4410
       },
       {
         "file": "tests/domain/graphReach.test.ts",
-        "ms": 4259
+        "ms": 4199
       },
       {
         "file": "tests/components/EntityInspector.test.tsx",
-        "ms": 4117
+        "ms": 4005
       },
       {
         "file": "tests/components/export/ExportPickerDialog.test.tsx",
-        "ms": 1983
+        "ms": 2458
       }
     ]
   },
@@ -189,9 +189,9 @@
     "nonNull": 106
   },
   "bundle": {
-    "jsGzipKb": 869.4,
+    "jsGzipKb": 870.1,
     "cssGzipKb": 19.9,
-    "totalGzipKb": 889.3,
+    "totalGzipKb": 890,
     "budgetKb": 207,
     "withinBudget": true
   },
@@ -845,17 +845,17 @@
   },
   "git": {
     "born": "2026-05-11T13:45:43+02:00",
-    "ageDays": 203,
-    "commits": 1253,
+    "ageDays": 209,
+    "commits": 1255,
     "commits7d": 3,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 823
+        "count": 824
       },
       {
         "name": "github-actions[bot]",
-        "count": 372
+        "count": 373
       },
       {
         "name": "Claude",
@@ -871,9 +871,9 @@
       }
     ],
     "churn30d": {
-      "added": 2615,
-      "removed": 1841
+      "added": 1036,
+      "removed": 870
     },
-    "changelogEntries": 422
+    "changelogEntries": 423
   }
 }
