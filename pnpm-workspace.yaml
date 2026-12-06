@@ -32,5 +32,15 @@ overrides:
   # (10.1.1). Tooling only; Stryker calls `minimatch()` and `new Minimatch()`
   # on this repo's own `mutate` globs, and a dry run finds the
   # same 239 files and 16086 mutants on 11.x. Drop once Stryker declares
-  # minimatch ^11.
-  'minimatch@>=7 <11.0.1': ^11.0.1
+  # minimatch ^11. Raised to ^11.0.10 for GHSA (low, 11.0.6-11.0.9 proto key
+  # cache bypass); glob 14 reaches the same minimatch, so this covers Storybook's
+  # docgen plugin and workbox-build too.
+  'minimatch@>=7 <11.0.10': ^11.0.10
+  # cross-spawn <7.1.1 (critical and two high: Windows command and argument
+  # injection). Only under @stryker-mutator/core -> execa, which pins ^7.0.x;
+  # same major, tooling only. Drop once Stryker's execa resolves >=7.1.1.
+  cross-spawn: ^7.1.1
+  # GHSA-37g9-w4hg-h9qr (high, ws <8.23.0, unbounded pong memory DoS). Only
+  # under Storybook's dev tooling, same major. Drop once storybook declares
+  # ws >=8.23.0.
+  ws: ^8.23.0
