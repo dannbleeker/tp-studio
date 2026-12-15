@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-06T12:51:02.716Z",
-  "commit": "41ceca9",
+  "generatedAt": "2026-12-15T01:38:27.105Z",
+  "commit": "1378b92",
   "headline": {
     "linesTsJs": 161596,
     "tests": 5253,
     "lineCoveragePct": 95.32,
-    "commits": 1255,
-    "ageDays": 209,
+    "commits": 1258,
+    "ageDays": 217,
     "trackedFiles": 1259,
     "featureManualPct": 99.6,
     "featureBookPct": 66.3,
@@ -61,35 +61,35 @@
       "total": 3830
     },
     "branches": {
-      "pct": 83.88,
-      "covered": 9972,
+      "pct": 83.87,
+      "covered": 9970,
       "total": 11887
     }
   },
   "tests": {
     "unit": 5151,
     "e2e": 102,
-    "durationMs": 228012,
+    "durationMs": 187811,
     "slowest": [
       {
         "file": "tests/perf/tier1.bench.test.ts",
-        "ms": 9018
-      },
-      {
-        "file": "tests/perf/validators.bench.test.ts",
-        "ms": 4410
-      },
-      {
-        "file": "tests/domain/graphReach.test.ts",
-        "ms": 4199
+        "ms": 5627
       },
       {
         "file": "tests/components/EntityInspector.test.tsx",
-        "ms": 4005
+        "ms": 3501
+      },
+      {
+        "file": "tests/perf/validators.bench.test.ts",
+        "ms": 3277
+      },
+      {
+        "file": "tests/domain/graphReach.test.ts",
+        "ms": 3088
       },
       {
         "file": "tests/components/export/ExportPickerDialog.test.tsx",
-        "ms": 2458
+        "ms": 1961
       }
     ]
   },
@@ -189,9 +189,9 @@
     "nonNull": 106
   },
   "bundle": {
-    "jsGzipKb": 870.1,
+    "jsGzipKb": 870.2,
     "cssGzipKb": 19.9,
-    "totalGzipKb": 890,
+    "totalGzipKb": 890.1,
     "budgetKb": 207,
     "withinBudget": true
   },
@@ -845,9 +845,9 @@
   },
   "git": {
     "born": "2026-05-11T13:45:43+02:00",
-    "ageDays": 209,
-    "commits": 1255,
-    "commits7d": 3,
+    "ageDays": 217,
+    "commits": 1258,
+    "commits7d": 1,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -855,7 +855,7 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 373
+        "count": 376
       },
       {
         "name": "Claude",
@@ -871,8 +871,8 @@
       }
     ],
     "churn30d": {
-      "added": 1036,
-      "removed": 870
+      "added": 1040,
+      "removed": 874
     },
     "changelogEntries": 423
   }
