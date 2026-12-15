@@ -5,6 +5,20 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 222: Perf trace workflow fixed (trace outgrew V8's string limit)
+
+The weekly `Perf trace` run had failed 4 of its last 7 runs (every one since 2026-11-30) on the
+edit-heavy scenario with `RangeError: Invalid string length`. The spec drained the CDP trace stream
+into one string, and the edit-heavy trace is now ~600 MB, past V8's ~512 MiB cap. The measured
+p95 was never at fault: the gate steps never ran.
+
+### Fixed
+
+- `e2e/perf-trace.spec.ts` writes each trace chunk straight to disk and parses events with an
+  incremental extractor (one `JSON.parse` per event), so neither the raw trace nor the summary needs
+  the whole file in memory. Trace categories are unchanged, so `perf-baseline.json` stays valid.
+- Verified locally: both scenarios pass, edit-heavy trace 614,749 KB / 3.5M events.
+
 ## Session 221: audit advisories cleared (cross-spawn, ws, dompurify, minimatch)
 
 `pnpm audit` reported 7 findings (cross-spawn critical and two high, ws high, dompurify high and moderate, minimatch low) and now reports none.
