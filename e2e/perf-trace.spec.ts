@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open as openFile, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 
@@ -41,8 +41,59 @@ interface TraceEvent {
   ts?: number;
 }
 
-interface TraceFile {
-  traceEvents?: TraceEvent[];
+/**
+ * Incremental extractor for the Chrome trace JSON
+ * (`{"traceEvents":[{...},{...}],"metadata":{...}}`). It tracks object
+ * depth and string state across chunk boundaries and JSON.parses each
+ * depth-2 object (one trace event) on its own, so memory is bounded by
+ * the largest single event rather than the whole trace. The `metadata`
+ * object sits at depth 2 too; it has no `ph`, so the summary ignores it.
+ * Only the fields the summary reads are kept.
+ */
+function createTraceEventExtractor(): { push: (text: string) => void; events: TraceEvent[] } {
+  const events: TraceEvent[] = [];
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let current: string[] = [];
+  let segmentStart = -1;
+  const push = (text: string): void => {
+    segmentStart = depth >= 2 ? 0 : -1;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === 0x5c) escaped = true;
+        else if (c === 0x22) inString = false;
+        continue;
+      }
+      if (c === 0x22) inString = true;
+      else if (c === 0x7b) {
+        depth += 1;
+        if (depth === 2) {
+          current = [];
+          segmentStart = i;
+        }
+      } else if (c === 0x7d) {
+        if (depth === 2) {
+          current.push(text.slice(segmentStart, i + 1));
+          segmentStart = -1;
+          const e = JSON.parse(current.join('')) as TraceEvent;
+          const kept: TraceEvent = {};
+          if (e.cat !== undefined) kept.cat = e.cat;
+          if (e.name !== undefined) kept.name = e.name;
+          if (e.ph !== undefined) kept.ph = e.ph;
+          if (e.dur !== undefined) kept.dur = e.dur;
+          if (e.ts !== undefined) kept.ts = e.ts;
+          events.push(kept);
+          current = [];
+        }
+        depth -= 1;
+      }
+    }
+    if (segmentStart >= 0) current.push(text.slice(segmentStart));
+  };
+  return { push, events };
 }
 
 /**
@@ -75,23 +126,39 @@ async function runScenarioWithTrace(
     });
     cdp.send('Tracing.end').catch(reject);
   });
-  let traceJson = '';
-  while (true) {
-    const chunk = (await cdp.send('IO.read', { handle: traceStreamHandle })) as {
-      data?: string;
-      eof?: boolean;
-    };
-    if (chunk.data) traceJson += chunk.data;
-    if (chunk.eof) break;
+  // Session 222 — the edit-heavy trace outgrew V8's max string length
+  // (~512 MiB), so `traceJson += chunk` threw `RangeError: Invalid string
+  // length` on most weekly runs since 2026-11. Never hold the whole trace
+  // as one string: append each chunk to disk as it arrives, and pull the
+  // events out incrementally. Dropping the cpu_profiler category would
+  // also shrink it, but that changes the measured overhead and invalidates
+  // perf-baseline.json, so the capture stays as-is.
+  await mkdir(dirname(tracePath), { recursive: true });
+  const traceFile = await openFile(tracePath, 'w');
+  const extractor = createTraceEventExtractor();
+  try {
+    while (true) {
+      const chunk = (await cdp.send('IO.read', { handle: traceStreamHandle })) as {
+        data?: string;
+        eof?: boolean;
+        base64Encoded?: boolean;
+      };
+      if (chunk.data) {
+        const text = chunk.base64Encoded
+          ? Buffer.from(chunk.data, 'base64').toString('utf8')
+          : chunk.data;
+        await traceFile.write(text);
+        extractor.push(text);
+      }
+      if (chunk.eof) break;
+    }
+  } finally {
+    await traceFile.close();
   }
   await cdp.send('IO.close', { handle: traceStreamHandle });
 
-  await mkdir(dirname(tracePath), { recursive: true });
-  await writeFile(tracePath, traceJson);
-
-  // Parse + summarize.
-  const parsed: TraceFile = JSON.parse(traceJson);
-  const events = parsed.traceEvents ?? [];
+  const events = extractor.events;
+  const traceSizeBytes = (await stat(tracePath)).size;
 
   let totalScriptDur = 0;
   let totalLayoutDur = 0;
@@ -188,7 +255,7 @@ async function runScenarioWithTrace(
       by_time: byTime,
     },
     trace_path: tracePath,
-    trace_size_kb: +(traceJson.length / 1024).toFixed(1),
+    trace_size_kb: +(traceSizeBytes / 1024).toFixed(1),
   };
 
   // Session 132 — also persist the summary alongside the raw trace so
@@ -208,8 +275,7 @@ async function runScenarioWithTrace(
   console.log(`Summary: ${summaryPath}`);
 
   expect(events.length).toBeGreaterThan(500);
-  const onDisk = await readFile(tracePath, 'utf8').catch(() => '');
-  expect(onDisk.length).toBeGreaterThan(0);
+  expect(traceSizeBytes).toBeGreaterThan(0);
 }
 
 /**
