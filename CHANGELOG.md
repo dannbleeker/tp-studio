@@ -5,6 +5,16 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 223: feature catalogue reviewed through Session 223
+
+Preflight warned that `docs/features.json` was reviewed only through Session 216. Sessions 217–223
+are CI, dependency and test-tooling work (runner pin, Dependabot and audit fixes, the perf-trace
+stream fix), with no user-facing feature, so no catalogue rows were added.
+
+### Changed
+
+- `docs/features.json` `reviewedThroughSession` 216 → 223.
+
 ## Session 222: Perf trace workflow fixed (trace outgrew V8's string limit)
 
 The weekly `Perf trace` run had failed 4 of its last 7 runs (every one since 2026-11-30) on the
