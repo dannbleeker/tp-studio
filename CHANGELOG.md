@@ -5,6 +5,20 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 224: semver advisory GHSA-rfgr-cjwv-66j6 cleared
+
+`pnpm audit` reported 3 moderate findings for `semver` (GHSA-rfgr-cjwv-66j6) and now reports none.
+All three are dev tooling: 7.7.4 under `@stryker-mutator/instrumenter`, 7.8.1 under
+`@stryker-mutator/core`, and 6.3.1 under Storybook's `react-docgen` -> `@babel/core`.
+
+### Changed
+
+- Two `semver` overrides in `pnpm-workspace.yaml` (`>=7 <7.8.6` to `^7.8.6`, `>=6 <6.3.2` to `^6.3.2`),
+  same majors. No parent update reaches it: Stryker's instrumenter 9.x pins `~7.7.0`, and the fix there
+  is Stryker 10, a major on a tool the gate never runs. Drop the overrides once Stryker's instrumenter
+  declares a range reaching 7.8.6 and the lockfile holds no older `semver` without them.
+- No source change; nothing shipped changes.
+
 ## Session 223: feature catalogue reviewed through Session 223
 
 Preflight warned that `docs/features.json` was reviewed only through Session 216. Sessions 217–223
