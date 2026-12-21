@@ -44,3 +44,11 @@ overrides:
   # under Storybook's dev tooling, same major. Drop once storybook declares
   # ws >=8.23.0.
   ws: ^8.23.0
+  # GHSA-rfgr-cjwv-66j6 (moderate, semver >=7 <7.8.6 and >=6 <6.3.2). Dev
+  # tooling only: @stryker-mutator/instrumenter 9.x pins semver ~7.7.0, and
+  # @stryker-mutator/core and Storybook's react-docgen -> @babel/core were
+  # locked at 7.8.1 and 6.3.1. Same majors. Drop once Stryker's instrumenter
+  # declares a range that reaches >=7.8.6 (10.x does, ~7.8.0) and the
+  # lockfile holds no semver below 6.3.2 / 7.8.6 without it.
+  'semver@>=7 <7.8.6': ^7.8.6
+  'semver@>=6 <6.3.2': ^6.3.2
