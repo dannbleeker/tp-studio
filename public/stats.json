@@ -1,95 +1,95 @@
 {
-  "generatedAt": "2026-12-21T15:16:28.384Z",
-  "commit": "8812efb",
+  "generatedAt": "2026-12-25T02:22:58.910Z",
+  "commit": "d40ab2b",
   "headline": {
-    "linesTsJs": 161662,
-    "tests": 5253,
-    "lineCoveragePct": 95.34,
-    "commits": 1268,
-    "ageDays": 224,
-    "trackedFiles": 1259,
+    "linesTsJs": 166242,
+    "tests": 5449,
+    "lineCoveragePct": 95.22,
+    "commits": 1270,
+    "ageDays": 227,
+    "trackedFiles": 1285,
     "featureManualPct": 99.6,
-    "featureBookPct": 66.3,
-    "featureExamplePct": 22.8
+    "featureBookPct": 66.5,
+    "featureExamplePct": 22.9
   },
   "code": [
     {
       "category": "App code (src, excl. tests)",
-      "files": 612,
-      "lines": 82352
+      "files": 619,
+      "lines": 83863
     },
     {
       "category": "Unit tests",
-      "files": 450,
-      "lines": 72369
+      "files": 467,
+      "lines": 75246
     },
     {
       "category": "E2E tests (Playwright)",
-      "files": 16,
-      "lines": 2501
+      "files": 17,
+      "lines": 2645
     },
     {
       "category": "Build scripts",
-      "files": 21,
-      "lines": 4440
+      "files": 22,
+      "lines": 4488
     },
     {
       "category": "Styles (CSS)",
       "files": 2,
-      "lines": 867
+      "lines": 913
     },
     {
       "category": "Docs (Markdown)",
       "files": 49,
-      "lines": 14614
+      "lines": 14613
     }
   ],
   "coverage": {
     "lines": {
-      "pct": 95.34,
-      "covered": 15484,
-      "total": 16240
+      "pct": 95.22,
+      "covered": 16428,
+      "total": 17251
     },
     "statements": {
-      "pct": 92.95,
-      "covered": 17628,
-      "total": 18963
+      "pct": 92.83,
+      "covered": 18771,
+      "total": 20220
     },
     "functions": {
-      "pct": 92.37,
-      "covered": 3538,
-      "total": 3830
+      "pct": 93.07,
+      "covered": 3900,
+      "total": 4190
     },
     "branches": {
-      "pct": 83.88,
-      "covered": 9971,
-      "total": 11887
+      "pct": 83.51,
+      "covered": 10693,
+      "total": 12803
     }
   },
   "tests": {
-    "unit": 5151,
-    "e2e": 102,
-    "durationMs": 195917,
+    "unit": 5337,
+    "e2e": 112,
+    "durationMs": 215003,
     "slowest": [
       {
         "file": "tests/perf/tier1.bench.test.ts",
-        "ms": 7468
+        "ms": 6540
       },
       {
         "file": "tests/components/EntityInspector.test.tsx",
-        "ms": 3512
-      },
-      {
-        "file": "tests/domain/graphReach.test.ts",
-        "ms": 3450
+        "ms": 3660
       },
       {
         "file": "tests/perf/validators.bench.test.ts",
-        "ms": 3214
+        "ms": 3401
+      },
+      {
+        "file": "tests/domain/graphReach.test.ts",
+        "ms": 3285
       },
       {
         "file": "tests/components/export/ExportPickerDialog.test.tsx",
-        "ms": 2258
+        "ms": 1922
       }
     ]
   },
@@ -98,19 +98,19 @@
     "hooks": 23,
     "storeSlices": 17,
     "validators": 4,
-    "exporters": 14,
+    "exporters": 15,
     "diagramTypes": 10,
     "clrCategories": 7,
     "libraryPatterns": 111,
-    "commands": 111
+    "commands": 110
   },
   "footprint": {
-    "depsProd": 15,
+    "depsProd": 14,
     "depsDev": 32,
     "biggestFiles": [
       {
         "name": "i18n/locales/en.ts",
-        "lines": 1352
+        "lines": 1344
       },
       {
         "name": "domain/patterns/index.ts",
@@ -121,12 +121,12 @@
         "lines": 786
       },
       {
-        "name": "services/exporters/pdfExport.ts",
-        "lines": 701
+        "name": "components/canvas/wizards/CreationWizardPanel.tsx",
+        "lines": 650
       },
       {
         "name": "components/canvas/hooks/useEdgeRoutes.ts",
-        "lines": 637
+        "lines": 639
       }
     ]
   },
@@ -154,40 +154,67 @@
         "pct": 9.09
       }
     ],
-    "churnHotspots": [],
-    "risky": []
+    "churnHotspots": [
+      {
+        "file": "App.tsx",
+        "commits": 1
+      },
+      {
+        "file": "components/canvas/BlocksRail.tsx",
+        "commits": 1
+      },
+      {
+        "file": "components/canvas/Canvas.tsx",
+        "commits": 1
+      },
+      {
+        "file": "components/canvas/addEntityAtPoint.ts",
+        "commits": 1
+      },
+      {
+        "file": "components/canvas/edges/ChallengeButton.tsx",
+        "commits": 1
+      }
+    ],
+    "risky": [
+      {
+        "file": "components/canvas/edges/ChallengeButton.tsx",
+        "pct": 0,
+        "commits": 1
+      }
+    ]
   },
   "hygiene": {
-    "todo": 29,
+    "todo": 36,
     "fixme": 0,
     "hack": 2,
-    "anyCount": 13,
+    "anyCount": 14,
     "tsIgnore": 0,
     "tsExpectError": 0,
-    "biomeIgnore": 48,
-    "nonNull": 106
+    "biomeIgnore": 49,
+    "nonNull": 98
   },
   "bundle": {
-    "jsGzipKb": 870.2,
-    "cssGzipKb": 19.9,
-    "totalGzipKb": 890.1,
+    "jsGzipKb": 854.3,
+    "cssGzipKb": 20.1,
+    "totalGzipKb": 874.5,
     "budgetKb": 207,
     "withinBudget": true
   },
   "docs": {
-    "bookWords": 60802,
+    "bookWords": 60828,
     "chapters": 26,
-    "appLoc": 82352,
-    "docToCodeRatio": 0.74
+    "appLoc": 83863,
+    "docToCodeRatio": 0.73
   },
   "featureCoverage": {
-    "total": 285,
-    "manual": 284,
+    "total": 284,
+    "manual": 283,
     "manualPct": 99.6,
     "book": 189,
-    "bookPct": 66.3,
+    "bookPct": 66.5,
     "bookExample": 65,
-    "bookExamplePct": 22.8,
+    "bookExamplePct": 22.9,
     "byArea": {
       "CRT": {
         "total": 9,
@@ -240,8 +267,8 @@
         "book": 8
       },
       "Canvas": {
-        "total": 27,
-        "manual": 26,
+        "total": 26,
+        "manual": 25,
         "book": 8
       },
       "Editing": {
@@ -745,11 +772,6 @@
           "since": 71
         },
         {
-          "id": "canvas-pin",
-          "name": "Drag-to-pin on auto-layout",
-          "since": 63
-        },
-        {
           "id": "edge-description",
           "name": "Edge description field",
           "since": 60
@@ -824,17 +846,17 @@
   },
   "git": {
     "born": "2026-05-11T13:45:43+02:00",
-    "ageDays": 224,
-    "commits": 1268,
-    "commits7d": 10,
+    "ageDays": 227,
+    "commits": 1270,
+    "commits7d": 7,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
-        "count": 827
+        "count": 828
       },
       {
         "name": "github-actions[bot]",
-        "count": 382
+        "count": 383
       },
       {
         "name": "Claude",
@@ -850,9 +872,9 @@
       }
     ],
     "churn30d": {
-      "added": 2309,
-      "removed": 1815
+      "added": 8547,
+      "removed": 3490
     },
-    "changelogEntries": 426
+    "changelogEntries": 427
   }
 }
