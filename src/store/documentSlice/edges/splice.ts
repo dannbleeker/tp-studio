@@ -33,8 +33,14 @@ export type SpliceActions = {
    *  (edge.source → entity) + (entity → edge.target). Returns `false`
    *  when the entity / edge don't exist, when the entity is already an
    *  endpoint of the edge, or when the resulting wiring would be a
-   *  self-loop. Tests live in `tests/domain/spliceEntityIntoEdge.test.ts`. */
-  spliceEntityIntoEdge: (entityId: string, edgeId: string) => boolean;
+   *  self-loop. `position` places the card in the same undo step: a point
+   *  pins it there, `null` hands it back to the automatic layout, omitted
+   *  leaves it. Tests live in `tests/domain/spliceEntityIntoEdge.test.ts`. */
+  spliceEntityIntoEdge: (
+    entityId: string,
+    edgeId: string,
+    position?: { x: number; y: number } | null
+  ) => boolean;
 };
 
 export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDeps): SpliceActions {
@@ -122,7 +128,7 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
       return newEntity;
     },
 
-    spliceEntityIntoEdge: (entityId, edgeId) => {
+    spliceEntityIntoEdge: (entityId, edgeId, position) => {
       const { doc } = get();
       const entity = doc.entities[entityId];
       const edge = doc.edges[edgeId];
@@ -161,7 +167,10 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
         ...(edge.isBackEdge === true ? { isBackEdge: true as const } : {}),
       };
       applyDocChange((prev) => {
-        if (!prev.entities[entityId] || !prev.edges[edgeId]) return prev;
+        const current = prev.entities[entityId];
+        if (!current || !prev.edges[edgeId]) return prev;
+        const { position: kept, ...unplaced } = current;
+        const place = position === undefined ? kept : position;
         const nextEdges = pruneSingletonJunctors({
           ...remainingEdges,
           [upstream.id]: upstream,
@@ -183,6 +192,10 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
         );
         return touch({
           ...prev,
+          entities: {
+            ...prev.entities,
+            [entityId]: { ...unplaced, ...(place ? { position: place } : {}) },
+          },
           edges: nextEdges,
           ...prunedSpread(prev, { assumptions, comments }),
         });

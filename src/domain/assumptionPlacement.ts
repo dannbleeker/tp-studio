@@ -58,18 +58,21 @@ export const anchoredAssumptionIds = (doc: TPDocument): Set<string> =>
  * of the edge it annotates. `structural` is the laid-out top-left map (with
  * assumptions excluded); `sizeOf` returns a node's box size. Assumptions whose
  * anchor endpoints aren't in `structural` (e.g. inside a collapsed group) are
- * skipped — the caller leaves those to the default layout.
+ * skipped — the caller leaves those to the default layout. `automatic` is the
+ * layout before hand placement: the side of the edge is chosen from it, so moving
+ * one card doesn't make assumptions elsewhere change sides.
  */
 export const placeAssumptionsNearEdges = (
   doc: TPDocument,
   structural: Record<string, XY>,
-  sizeOf: (id: string) => { width: number; height: number }
+  sizeOf: (id: string) => { width: number; height: number },
+  automatic: Record<string, XY> = structural
 ): Record<string, XY> => {
   const anchors = anchoredAssumptionEdges(doc);
   if (anchors.size === 0) return {};
 
-  const centreOf = (id: string): XY | null => {
-    const p = structural[id];
+  const centreOf = (id: string, positions = structural): XY | null => {
+    const p = positions[id];
     if (!p) return null;
     const s = sizeOf(id);
     return { x: p.x + s.width / 2, y: p.y + s.height / 2 };
@@ -80,8 +83,8 @@ export const placeAssumptionsNearEdges = (
   let gx = 0;
   let gy = 0;
   let gn = 0;
-  for (const id of Object.keys(structural)) {
-    const c = centreOf(id);
+  for (const id of Object.keys(automatic)) {
+    const c = centreOf(id, automatic);
     if (!c) continue;
     gx += c.x;
     gy += c.y;

@@ -377,7 +377,7 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
         {isEditing ? (
           <textarea
             ref={inputRef}
-            className="resize-none border-none bg-transparent p-0 text-neutral-900 text-node leading-snug outline-hidden placeholder:text-neutral-400 dark:text-neutral-100"
+            className="nodrag resize-none border-none bg-transparent p-0 text-neutral-900 text-node leading-snug outline-hidden placeholder:text-neutral-400 dark:text-neutral-100"
             rows={2}
             defaultValue={entity.title}
             placeholder={isNoteEntity ? 'Type a note…' : 'State the effect…'}

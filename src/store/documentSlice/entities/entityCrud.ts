@@ -51,6 +51,9 @@ export type EntityCrudActions = {
   deleteEntity: (id: string) => void;
   toggleEntityCollapsed: (id: string) => void;
   setEntityPosition: (id: string, position: { x: number; y: number } | null) => void;
+  /** Place several cards by hand in one undo step (a drag of a selection).
+   *  Coordinates are rounded: sub-pixels only bloat the saved file. */
+  setEntityPositions: (positions: Readonly<Record<string, { x: number; y: number }>>) => void;
   clearAllEntityPositions: () => number;
   swapEntities: (aId: string, bId: string) => void;
   deleteEntitiesAndEdges: (entityIds: string[], edgeIds: string[]) => void;
@@ -224,15 +227,28 @@ export function createEntityCrudActions({
      * Persist a hand-positioned coordinate on an entity. Passing `null`
      * clears the field so the entity reverts to wherever the layout
      * strategy puts it (dagre output for `'auto'` diagrams, `{0,0}` for
-     * `'manual'` diagrams that haven't been positioned yet).
-     *
-     * Coalesces by `pos:<id>` so React Flow's drag stream — which fires one
-     * `set` per frame while the user holds the mouse — collapses into a
-     * single undo entry per drag, not 60.
+     * `'manual'` diagrams that haven't been positioned yet). Repeated calls
+     * for one card coalesce into a single undo entry. A mouse drag goes
+     * through `setEntityPositions`, where each drop is its own step.
      */
     setEntityPosition: (id, position) => {
       applyDocChange((prev) => entityPatch(prev, id, { position: position ?? undefined }), {
         coalesceKey: `pos:${id}`,
+      });
+    },
+
+    setEntityPositions: (positions) => {
+      applyDocChange((prev) => {
+        const entities = { ...prev.entities };
+        let changed = false;
+        for (const [id, p] of Object.entries(positions)) {
+          const e = entities[id];
+          const position = { x: Math.round(p.x), y: Math.round(p.y) };
+          if (!e || (e.position?.x === position.x && e.position.y === position.y)) continue;
+          entities[id] = { ...e, position, updatedAt: Date.now() };
+          changed = true;
+        }
+        return changed ? touch({ ...prev, entities }) : prev;
       });
     },
 

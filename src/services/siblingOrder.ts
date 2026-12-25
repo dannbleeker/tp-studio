@@ -1,4 +1,5 @@
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
+import { allowsHandPlacement } from '@/domain/handPlacement';
 import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import { getCanvasNodes } from '@/services/canvasRef';
 import { editActiveDoc } from '@/services/editActiveDoc';
@@ -31,9 +32,12 @@ const RANK_EPS = 8;
  * no sibling to reorder against.
  */
 export const layoutSiblingOrder = (entityId: string): { ids: string[]; index: number } | null => {
-  const doc = currentDoc(useDocumentStore.getState());
+  const state = useDocumentStore.getState();
+  const doc = currentDoc(state);
   if (LAYOUT_STRATEGY[doc.diagramType] === 'manual') return null;
-  const nodes = getCanvasNodes();
+  // A hand-placed Freeform card has left its row; reordering can't move it.
+  const handPlaced = allowsHandPlacement(doc.diagramType, state.layoutMode);
+  const nodes = getCanvasNodes().filter((n) => !handPlaced || !doc.entities[n.id]?.position);
   const self = nodes.find((n) => n.id === entityId);
   if (!self) return null;
   const direction = doc.layoutConfig?.direction ?? 'BT';

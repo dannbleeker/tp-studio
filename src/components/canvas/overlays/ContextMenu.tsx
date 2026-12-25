@@ -8,6 +8,7 @@ import { useEntity } from '@/hooks/useSelected';
 import { getCanvasInstance } from '@/services/canvasRef';
 import { confirmAndDeleteEntity, confirmAndDeleteSelection } from '@/services/confirmations';
 import { layoutSiblingOrder, moveEntityInSiblingOrder } from '@/services/siblingOrder';
+import { hasHandPlacedCards, tidyUp } from '@/services/tidyUp';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import { addEntityAtPoint } from '../addEntityAtPoint';
@@ -409,6 +410,10 @@ export function ContextMenu() {
             .startCommentAt(pos ? { kind: 'point', x: pos.x, y: pos.y } : { kind: 'document' });
         },
       },
+      // Only when there is something to put back.
+      ...(hasHandPlacedCards()
+        ? [{ kind: 'action' as const, label: 'Tidy up (automatic layout)', run: tidyUp }]
+        : []),
     ];
   })();
 

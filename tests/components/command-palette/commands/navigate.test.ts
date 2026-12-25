@@ -144,6 +144,23 @@ describe('navigateCommands — re-layout safety', () => {
     expect(Object.values(s().doc.entities).map((e) => e.position)).toEqual(before);
   });
 
+  it('respects Browse Lock on a Freeform board with placed cards', async () => {
+    s().newDocument('freeform');
+    const e = s().addEntity({ type: 'effect', title: 'Placed' });
+    s().setEntityPosition(e.id, { x: 99, y: 42 });
+    s().setBrowseLocked(true);
+    await runCommand(findCommand(navigateCommands, 're-layout'));
+    expect(s().doc.entities[e.id]?.position).toEqual({ x: 99, y: 42 });
+    // The radial view doesn't show the placement, so there is nothing to tidy.
+    s().setBrowseLocked(false);
+    s().setLayoutMode('radial');
+    await runCommand(findCommand(navigateCommands, 're-layout'));
+    expect(s().doc.entities[e.id]?.position).toEqual({ x: 99, y: 42 });
+    s().setLayoutMode('flow');
+    await runCommand(findCommand(navigateCommands, 're-layout'));
+    expect(s().doc.entities[e.id]?.position).toBeUndefined();
+  });
+
   it('unpins everything in one undo step', async () => {
     const { entities } = seedChain(['X', 'Y']);
     for (const e of entities) s().setEntityPosition(e.id, { x: 10, y: 10 });

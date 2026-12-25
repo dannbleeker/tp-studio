@@ -3,6 +3,7 @@ import { anchoredAssumptionIds, placeAssumptionsNearEdges } from '@/domain/assum
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { layoutFingerprint } from '@/domain/fingerprint';
 import { edgesArray } from '@/domain/graph';
+import { allowsHandPlacement, applyHandPlacement } from '@/domain/handPlacement';
 import { effectiveLayoutMode, LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import { radialLayout } from '@/domain/radialLayout';
 import type { TPDocument } from '@/domain/types';
@@ -173,12 +174,11 @@ export const useGraphPositions = (doc: TPDocument, projection: GraphProjection):
   // Routing all three layout-computation reads below through this single value
   // keeps the fingerprint, the radial memo, and the dagre effect in lockstep.
   const effMode = effectiveLayoutMode(doc.diagramType, layoutMode);
-  // Goal #4 — auto-layout is authoritative: `entity.position` is honored
-  // ONLY for `manual` diagrams (EC), read directly in the manual branch
-  // below. Auto diagrams (dagre + radial) ignore stored positions entirely
-  // so the map is always a fresh balanced layout, so there's no pin-overlay
-  // cache segment here — `layoutFingerprint` already encodes position
-  // changes, which is all the manual (EC) memo needs to recompute.
+  // Goal #4 — auto-layout is authoritative on the logic trees: they ignore
+  // `entity.position`. It is honoured for `manual` diagrams (EC), read directly
+  // in the manual branch below, and for hand-placed Freeform cards, laid over
+  // the automatic result further down. `layoutFingerprint` already encodes
+  // position changes, so neither needs its own cache segment here.
   // With grow-to-fit on, a title / size edit changes card heights without
   // touching the structural fingerprint, so the heights join the key.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the signature reads `doc` only via `doc.entities`.
@@ -260,7 +260,7 @@ export const useGraphPositions = (doc: TPDocument, projection: GraphProjection):
         }
         const auto = mod.computeLayout(nodes, edges, opts);
         if (cancelled) return;
-        // Auto-layout authoritative — dagre output wins; stored positions ignored.
+        // The pure automatic result; hand placement is applied over it below.
         setDagreState({ fp, density: layoutDensity, data: auto });
       } catch {
         // The layout engine failed to load or compute. `loadLayoutModule` has
@@ -291,13 +291,24 @@ export const useGraphPositions = (doc: TPDocument, projection: GraphProjection):
   // Z-3 — augment the auto-layout (dagre/radial) with anchored-assumption cards
   // placed beside their edges. Manual diagrams (EC) already position assumptions
   // via `entity.position`, so they fall through untouched below.
-  const autoBase = radialPositions ?? dagreState.data;
+  const rawAuto = radialPositions ?? dagreState.data;
+  // Hand-placed Freeform cards go in BEFORE the assumption cards, so an
+  // assumption follows its arrow. Keyed on `fp` as well as the raw map: a drop
+  // must show at once, not one frame later when dagre has re-run.
+  const handPlaced = allowsHandPlacement(doc.diagramType, layoutMode);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `fp` covers every `doc` field read here (positions, card heights); keying on `doc` would re-run on title-only edits.
+  const autoBase = useMemo(() => {
+    if (!handPlaced) return rawAuto;
+    const sizeOf = (id: string) =>
+      nodeSizeFor(doc, id, sizeOpts) ?? { width: NODE_WIDTH, height: NODE_MIN_HEIGHT };
+    return applyHandPlacement(doc, rawAuto, sizeOf);
+  }, [rawAuto, handPlaced, fp]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: recompute only when the laid-out base map or the anchor signature changes; doc is read at compute time, and keying on it would re-run on title-only edits that move nothing — defeating the layout fingerprint gate.
   const withAssumptions = useMemo(() => {
     if (Object.keys(autoBase).length === 0) return autoBase;
     const sizeOf = (id: string) =>
       nodeSizeFor(doc, id, sizeOpts) ?? { width: NODE_WIDTH, height: NODE_MIN_HEIGHT };
-    const placed = placeAssumptionsNearEdges(doc, autoBase, sizeOf);
+    const placed = placeAssumptionsNearEdges(doc, autoBase, sizeOf, rawAuto);
     return Object.keys(placed).length > 0 ? { ...autoBase, ...placed } : autoBase;
   }, [autoBase, assumptionAnchorSig]);
 

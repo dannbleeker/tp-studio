@@ -57,9 +57,9 @@ const hasLayoutOverride = (cfg: LayoutConfig | undefined): boolean =>
 /**
  * Session 121 — Layout tab extracted from `SettingsDialog`. Block A
  * (Session 47) introduced these knobs; the Layout section is only
- * meaningful for auto-layout diagrams. EC and freeform ignore dagre
- * entirely (positions live on entities); showing the knobs there would
- * mislead the user, so the tab renders an explanatory note instead.
+ * meaningful for auto-layout diagrams. EC ignores dagre entirely
+ * (positions live on entities); showing the knobs there would mislead
+ * the user, so the tab renders an explanatory note instead.
  */
 export function LayoutTab() {
   const t = useT();
@@ -132,9 +132,8 @@ export function LayoutTab() {
         </>
       ) : (
         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-          This diagram uses hand-positioned layout — drag entities directly on the canvas to
-          reposition them. The Direction / Compactness / Bias knobs only apply to auto-layout
-          diagrams (CRT, FRT, PRT, TT).
+          The boxes of an Evaporating Cloud have fixed places. The Direction / Compactness / Bias
+          knobs only apply to the trees and to Freeform, which lay themselves out.
         </p>
       )}
     </Section>

@@ -210,7 +210,7 @@ describe('SettingsDialog', () => {
     open();
     const { container } = render(<SettingsDialog />);
     selectTab(container, 'Layout');
-    expect(container.textContent).toContain('hand-positioned layout');
+    expect(container.textContent).toContain('have fixed places');
     // Direction radio should be absent for manual-layout diagrams.
     const dirRadio = Array.from(container.querySelectorAll('button[data-radio-name]')).filter(
       (b) => b.getAttribute('data-radio-name') === 'layoutDirection'

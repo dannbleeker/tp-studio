@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EntityType, Group, GroupId } from '@/domain/types';
+import { setCanvasInstance } from '@/services/canvasRef';
 import {
   __clearClipboardForTest,
   copySelection,
@@ -144,6 +145,7 @@ describe('clipboard', () => {
   });
 
   it('paste carries entity content (position, attributes, span-of-control), re-minting identity', () => {
+    useDocumentStore.getState().newDocument('freeform');
     const a = addNode('A');
     const store = useDocumentStore.getState();
     store.updateEntity(a.id, {
@@ -233,19 +235,20 @@ describe('clipboard', () => {
   });
 
   it('repeated pastes fan out — each copy offsets one step further', () => {
+    useDocumentStore.getState().newDocument('freeform');
     const a = addNode('A');
     const store = useDocumentStore.getState();
     store.updateEntity(a.id, { position: { x: 0, y: 0 } });
     store.selectEntity(a.id);
     copySelection();
 
-    pasteClipboard(); // cascade 1 → +32
+    pasteClipboard(); // +32
     const first = Object.values(useDocumentStore.getState().doc.entities).find(
       (e) => e.id !== a.id
     );
     expect(first?.position).toEqual({ x: 32, y: 32 });
 
-    pasteClipboard(); // cascade 2 → +64 (relative to the ORIGINAL source)
+    pasteClipboard(); // +64 (relative to the ORIGINAL source)
     const ids = new Set([a.id, first?.id]);
     const second = Object.values(useDocumentStore.getState().doc.entities).find(
       (e) => !ids.has(e.id)
@@ -253,23 +256,34 @@ describe('clipboard', () => {
     expect(second?.position).toEqual({ x: 64, y: 64 });
   });
 
-  it('a fresh copy resets the paste cascade back to the first step', () => {
+  it('no copy hides behind another, whether copied again or duplicated twice', () => {
+    useDocumentStore.getState().newDocument('freeform');
     const a = addNode('A');
     const store = useDocumentStore.getState();
     store.updateEntity(a.id, { position: { x: 0, y: 0 } });
-    store.selectEntity(a.id);
-    copySelection();
-    pasteClipboard(); // cascade 1
-    pasteClipboard(); // cascade 2
+    for (let i = 0; i < 2; i++) {
+      store.selectEntity(a.id);
+      copySelection();
+      pasteClipboard();
+      store.selectEntity(a.id);
+      duplicateSelection();
+    }
+    const spots = Object.values(useDocumentStore.getState().doc.entities).map((e) => e.position?.x);
+    expect(spots.sort((x, y) => (x ?? 0) - (y ?? 0))).toEqual([0, 32, 64, 96, 128]);
+  });
 
-    // Re-copy the original → cascade resets, so the next paste is +32 again.
+  it('forgets a position its own diagram never showed', () => {
+    const store = useDocumentStore.getState();
+    store.newDocument('crt');
+    const a = addNode('A');
+    store.updateEntity(a.id, { position: { x: 900, y: 900 } });
     store.selectEntity(a.id);
     copySelection();
+    store.newDocument('freeform');
     pasteClipboard();
-    const fresh = Object.values(useDocumentStore.getState().doc.entities)
-      .filter((e) => e.position?.x === 32 && e.position?.y === 32)
-      .find((e) => e.id !== a.id);
-    expect(fresh).toBeTruthy();
+    const [pasted] = Object.values(useDocumentStore.getState().doc.entities);
+    expect(pasted?.title).toBe('A');
+    expect(pasted?.position).toBeUndefined();
   });
 
   it('duplicateSelection clones the selection without touching the clipboard buffer', () => {
@@ -365,6 +379,50 @@ describe('mergeDocIntoActive (Session 193 — insert a template into the current
     expect(Object.keys(useDocumentStore.getState().doc.entities)).toHaveLength(4);
     useDocumentStore.getState().undo();
     expect(Object.keys(useDocumentStore.getState().doc.entities)).toHaveLength(1);
+  });
+
+  it('lands clear of the cards already placed by hand, however often it is inserted', () => {
+    const { source } = makeSource();
+    const board = {
+      ...source,
+      diagramType: 'freeform' as const,
+      entities: Object.fromEntries(
+        Object.values(source.entities).map((e, i) => [
+          e.id,
+          { ...e, position: { x: i * 300, y: 0 } },
+        ])
+      ),
+    };
+    useDocumentStore.getState().newDocument('freeform');
+    for (let i = 0; i < 3; i++) mergeDocIntoActive(board);
+    const placed = Object.values(useDocumentStore.getState().doc.entities).map((e) => e.position!);
+    expect(placed).toHaveLength(9);
+    for (const [i, p] of placed.entries()) {
+      for (const q of placed.slice(i + 1)) {
+        expect(Math.abs(p.x - q.x) >= 220 || Math.abs(p.y - q.y) >= 72).toBe(true);
+      }
+    }
+  });
+
+  it('lands below a placed card that is taller than the minimum', () => {
+    const { source, sa } = makeSource();
+    const board = {
+      ...source,
+      diagramType: 'freeform' as const,
+      entities: Object.fromEntries(
+        Object.values(source.entities).map((e) => [e.id, { ...e, position: { x: 0, y: 100 } }])
+      ),
+    };
+    expect(board.entities[sa.id]).toBeDefined();
+    useDocumentStore.getState().newDocument('freeform');
+    const tall = seedEntity('Tall');
+    useDocumentStore.getState().setEntityPositions({ [tall.id]: { x: 0, y: 0 } });
+    setCanvasInstance({ getNodes: () => [{ id: tall.id, height: 300 }] } as never);
+    mergeDocIntoActive(board);
+    setCanvasInstance(null);
+    for (const e of Object.values(useDocumentStore.getState().doc.entities)) {
+      if (e.id !== tall.id) expect(e.position?.y).toBeGreaterThanOrEqual(300);
+    }
   });
 
   it('carries the A3 AND flavour (andMode) across the insert', () => {

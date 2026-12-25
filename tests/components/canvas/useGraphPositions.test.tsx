@@ -206,6 +206,26 @@ describe('useGraphPositions', () => {
     expect(result.current[a.id]).not.toEqual({ x: 9999, y: 9999 });
   });
 
+  it('keeps a hand-placed Freeform card where it is', { timeout: 15_000 }, async () => {
+    useDocumentStore.setState({ doc: createDocument('freeform') });
+    const { addEntity, connect, setEntityPosition } = useDocumentStore.getState();
+    const a = addEntity({ type: 'effect', title: 'A' });
+    const b = addEntity({ type: 'effect', title: 'B' });
+    connect(a.id, b.id);
+    const projection = projectionFor([a.id, b.id]);
+    const { result, rerender } = renderHook((d) => useGraphPositions(d, projection), {
+      initialProps: useDocumentStore.getState().doc,
+    });
+    await waitFor(() => expect(result.current[b.id]).toBeDefined(), { timeout: 10_000 });
+    const autoB = result.current[b.id];
+
+    setEntityPosition(a.id, { x: 9999, y: 9999 });
+    rerender(useDocumentStore.getState().doc);
+    // At once, without waiting for the layout engine, and only the card moved.
+    expect(result.current[a.id]).toEqual({ x: 9999, y: 9999 });
+    expect(result.current[b.id]).toEqual(autoB);
+  });
+
   it('honors entity.position on a manual (EC) diagram', () => {
     useDocumentStore.setState({ doc: createDocument('ec') });
     const someId = Object.keys(useDocumentStore.getState().doc.entities)[0]!;

@@ -32,6 +32,8 @@ const GESTURE_ORDER = [
   'marquee',
   'connect',
   'altConnect',
+  'moveCard',
+  'spliceCard',
   'rename',
 ] as const satisfies readonly (keyof Messages['help']['gesture'])[];
 

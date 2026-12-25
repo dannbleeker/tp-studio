@@ -12,6 +12,8 @@
 | `Cmd/Ctrl+click` | Toggle selection |
 | `Alt+click` (on another entity, with one entity selected) | Create edge from selected → clicked |
 | `Drag` (empty canvas) | Marquee-select |
+| `Drag` (a card, Freeform only) | Place the card by hand |
+| `Alt+drag` (a card onto an arrow) | Put the card in the middle of that arrow (not in the Evaporating Cloud) |
 | `Drag` (handle on entity edge) | Create edge to drop target |
 | `Middle-click drag` / two-finger scroll | Pan |
 | `Wheel` | Zoom |

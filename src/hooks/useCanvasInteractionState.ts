@@ -100,13 +100,9 @@ export function useCanvasInteractionState(): CanvasInteractionState {
     }))
   );
 
-  // React Flow drag flag. `paneDragging` is true during a pan; node
-  // drag fires `onNodeDragStart` / `onNodeDragStop` but the canonical
-  // "anything is being dragged" check is `paneDragging` for the pane
-  // and the presence of any selected node with a non-zero drag offset.
-  // The simpler `nodesDraggable` flag inside the store flips per-node
-  // during drag; we OR with pane drag for completeness.
-  const isDragging = useRFStore((s) => s.paneDragging);
+  // `paneDragging` is true during a pan; `useCardDrag` stamps `dragging` on the
+  // cards it is moving.
+  const isDragging = useRFStore((s) => s.paneDragging || s.nodes.some((n) => n.dragging));
 
   return { ...appState, isDragging };
 }

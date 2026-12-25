@@ -265,8 +265,6 @@ mechanism traced but no trigger established, is recorded here so it isn't re-der
   `{}`** without the reserved-key guard `validateRecord` has. No UI can name an attribute `__proto__`.
 - **A single NaN-coordinate obstacle disables obstacle avoidance for the whole routing pass** — closed
   today by `persistenceValidators`, so this is defence-in-depth only.
-- **Card drag gestures are written but unreachable** — `useCanvasDragHandlers` (drag to place, Alt+drag to
-  splice) sits behind `nodesDraggable={false}`. Dann's call: bring dragging back, or delete the handlers.
 
 One older finding was closed **without a fix**, recorded so it isn't re-hunted:
 - **`routeEdge` returns a bezier it already measured as blocked** when A* reports direct visibility

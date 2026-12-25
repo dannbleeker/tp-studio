@@ -4,7 +4,6 @@ import {
   findSpliceTargetEdge,
   pointToSegmentDistanceSq,
 } from '@/domain/dragSplice';
-import type { Edge } from '@/domain/types';
 
 /**
  * Session 83 — geometry tests for the drag-to-splice hit-test. Pure
@@ -38,90 +37,23 @@ describe('pointToSegmentDistanceSq', () => {
 });
 
 describe('findSpliceTargetEdge', () => {
-  // `id` / `sourceId` / `targetId` are branded string types
-  // (`EdgeId` / `EntityId`); narrow casts on each field replace the
-  // older one-shot `as unknown as Edge` so the intent reads "these
-  // plain strings stand in as branded ids" instead of "bypass the
-  // type-check entirely".
-  const mkEdge = (id: string, sourceId: string, targetId: string): Edge => ({
-    id: id as Edge['id'],
-    sourceId: sourceId as Edge['sourceId'],
-    targetId: targetId as Edge['targetId'],
-    kind: 'sufficiency',
-  });
+  const at = (x: number, y: number) => ({ x, y });
+  const line = (id: string, ...points: { x: number; y: number }[]) => ({ id, points });
 
   it('returns null when no edge is within tolerance', () => {
-    const result = findSpliceTargetEdge({
-      point: { x: 500, y: 500 },
-      draggedEntityId: 'z',
-      edges: [mkEdge('e1', 'a', 'b')],
-      entityPositions: {
-        a: { x: 0, y: 0 },
-        b: { x: 100, y: 0 },
-      },
-      tolerance: 20,
-    });
-    expect(result).toBeNull();
+    const candidates = [line('e1', at(0, 0), at(100, 0))];
+    expect(findSpliceTargetEdge({ point: at(500, 500), candidates, tolerance: 20 })).toBeNull();
   });
 
-  it('returns the edge whose centerline passes near the point', () => {
-    const result = findSpliceTargetEdge({
-      point: { x: 50, y: 5 },
-      draggedEntityId: 'z',
-      edges: [mkEdge('e1', 'a', 'b')],
-      entityPositions: {
-        a: { x: 0, y: 0 },
-        b: { x: 100, y: 0 },
-      },
-      tolerance: 20,
-    });
-    expect(result).not.toBeNull();
-    expect(result!.edgeId).toBe('e1');
+  it('picks the closest of several edges in reach', () => {
+    const candidates = [line('far', at(0, 200), at(100, 200)), line('near', at(0, 0), at(100, 0))];
+    expect(findSpliceTargetEdge({ point: at(50, 5), candidates, tolerance: 250 })).toBe('near');
   });
 
-  it('picks the closest of multiple candidates', () => {
-    const result = findSpliceTargetEdge({
-      point: { x: 50, y: 5 },
-      draggedEntityId: 'z',
-      edges: [mkEdge('far', 'a', 'b'), mkEdge('near', 'c', 'd')],
-      entityPositions: {
-        a: { x: 0, y: 200 },
-        b: { x: 100, y: 200 },
-        c: { x: 0, y: 0 },
-        d: { x: 100, y: 0 },
-      },
-      tolerance: 250,
-    });
-    expect(result!.edgeId).toBe('near');
-  });
-
-  it('skips edges that touch the dragged entity', () => {
-    const result = findSpliceTargetEdge({
-      point: { x: 50, y: 5 },
-      draggedEntityId: 'a',
-      edges: [mkEdge('e1', 'a', 'b')],
-      entityPositions: {
-        a: { x: 0, y: 0 },
-        b: { x: 100, y: 0 },
-      },
-      tolerance: 20,
-    });
-    // The dragged entity is `a` and the only edge involves `a` — filter it out.
-    expect(result).toBeNull();
-  });
-
-  it('skips edges whose endpoints lack a known position', () => {
-    const result = findSpliceTargetEdge({
-      point: { x: 50, y: 5 },
-      draggedEntityId: 'z',
-      edges: [mkEdge('e1', 'a', 'b')],
-      entityPositions: {
-        a: { x: 0, y: 0 },
-        // b is missing
-      },
-      tolerance: 20,
-    });
-    expect(result).toBeNull();
+  it('follows the drawn bends, not the straight line between the cards', () => {
+    const candidates = [line('bent', at(0, 0), at(200, 0), at(200, 200), at(0, 200))];
+    expect(findSpliceTargetEdge({ point: at(195, 100), candidates, tolerance: 20 })).toBe('bent');
+    expect(findSpliceTargetEdge({ point: at(0, 100), candidates, tolerance: 20 })).toBeNull();
   });
 });
 

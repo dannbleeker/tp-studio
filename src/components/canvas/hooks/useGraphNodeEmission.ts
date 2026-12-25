@@ -225,9 +225,8 @@ export const useGraphNodeEmission = (
         // Explicit width / height so React Flow's MiniMap can compute
         // node thumbnails before the live DOM has been measured (Session
         // 87 UX fix #1 follow-up: pre-fix the MiniMap rendered as an
-        // empty grey rectangle because `nodesDraggable={false}` keeps
-        // React Flow's internal measurement state at 0×0 for static
-        // nodes). The actual rendered size still comes from the CSS
+        // empty grey rectangle: the emitted nodes never carry React
+        // Flow's own `measured` size back in). The actual rendered size still comes from the CSS
         // box in TPNode, so this is purely a measurement hint for the
         // MiniMap; downstream consumers that need real measurements
         // (e.g. the splice-target hit test) still read the live DOM.
@@ -303,6 +302,8 @@ export const useGraphNodeEmission = (
         // Session 135 — "Collapsed group: title (N hidden)" so screen
         // readers announce what this single card stands in for.
         ariaLabel: collapsedGroupAriaLabel(group, memberCount),
+        // Its place is computed; there is nowhere to store a drop.
+        draggable: false,
         data: { group, memberCount, width: COLLAPSED_WIDTH, height: COLLAPSED_HEIGHT },
       };
       nodes.push(node);

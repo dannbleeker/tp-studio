@@ -1,3 +1,4 @@
+import { showsStoredPositions } from './layoutStrategy';
 import type { DocumentId, RevisionId, TPDocument } from './types';
 
 /**
@@ -106,8 +107,6 @@ export type RevisionDiff = {
   documentChanged: number;
 };
 
-const isManualDiagram = (doc: TPDocument): boolean => doc.diagramType === 'ec';
-
 /** "Not set" has several spellings (absent, `false`, `''`, empty list / map). */
 const isUnset = (v: unknown): boolean =>
   v === undefined ||
@@ -202,9 +201,9 @@ const countRecordChanges = (
  * (snapshot taken with nothing to record) reads as "no changes."
  */
 export const computeRevisionDiff = (prev: TPDocument, next: TPDocument): RevisionDiff => {
-  // Position matters for manual diagrams only. For auto-layout ones, dagre
-  // owns positions and any "change" would be noise.
-  const positionMatters = isManualDiagram(next) || isManualDiagram(prev);
+  // Elsewhere dagre owns positions and any "change" would be noise.
+  const positionMatters =
+    showsStoredPositions(next.diagramType) || showsStoredPositions(prev.diagramType);
 
   let entitiesAdded = 0;
   let entitiesRemoved = 0;
@@ -284,7 +283,8 @@ const computeDetailedRevisionDiffUncached = (
   prev: TPDocument,
   next: TPDocument
 ): DetailedRevisionDiff => {
-  const positionMatters = isManualDiagram(next) || isManualDiagram(prev);
+  const positionMatters =
+    showsStoredPositions(next.diagramType) || showsStoredPositions(prev.diagramType);
 
   const entitiesAdded = new Set<string>();
   const entitiesRemoved = new Set<string>();

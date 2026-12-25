@@ -5,6 +5,27 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 227: drag cards with the mouse
+
+- **Freeform: drag a card and it stays where you drop it.** Its arrows follow and re-route, a multi-selection moves
+  together, and each drop is one undo step. The rest of the diagram keeps its automatic layout, computed as if
+  nothing had been moved, so nothing else jumps; only a card that would sit underneath a placed one steps aside
+  (`src/domain/handPlacement.ts`). The logic trees stay automatic on purpose: height there is the order of cause
+  and effect. No file change, `Entity.position` already existed.
+- **Tidy up** (canvas right-click menu, and the palette command that was called *Re-layout diagram*) puts every card
+  back. On a Freeform board with placed cards it now respects Browse Lock, because there it is an edit.
+- **Alt + drag a card onto an arrow** puts it in between, in every diagram but the Evaporating Cloud. The hit test
+  uses the arrow as drawn, bends included, and the arrow lights up first. The gesture was written in Session 83 but
+  had been switched off app-wide; `useCardDrag` replaces the dead handlers.
+- **Older Freeform files may look different once.** Positions stored in a Freeform file were ignored until now and
+  show again. *Tidy up* removes them. The *Buffered to-do list* template finally appears as the board it was
+  written as, and got a little more air between its rows.
+- Compare side by side and the revision diff show hand-placed cards too.
+- Copies land where you can see them: pasting or duplicating the same card again no longer hides one copy behind
+  another, a template inserted into a Freeform board lands clear of the cards placed there, and a card copied from a
+  logic tree no longer brings along a position that tree never showed.
+- Still by design: no dragging on touch (one finger pans), under Browse Lock, or in the Evaporating Cloud.
+
 ## Session 226: parse5 advisory fixed at the source, and a commit hook without holes
 
 - **`parse5` 8.0.1 to 8.1.1** (GHSA-wp8c-jm64-5g84, high, denial of service). Tests only, through jsdom, never
