@@ -1,6 +1,7 @@
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import { getCanvasNodes } from '@/services/canvasRef';
+import { editActiveDoc } from '@/services/editActiveDoc';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -79,6 +80,8 @@ export const moveEntityInSiblingOrder = (entityId: string, dir: -1 | 1): boolean
     const e = nextEntities[id];
     if (e) nextEntities[id] = { ...e, ordering: i + 1, updatedAt: now };
   });
-  state.setDocument({ ...doc, entities: nextEntities, updatedAt: now });
+  // An edit, not a document swap: `setDocument` would snapshot a revision per move
+  // and drop the hoist, the selection and any what-if.
+  editActiveDoc(() => ({ ...doc, entities: nextEntities, updatedAt: now }));
   return true;
 };

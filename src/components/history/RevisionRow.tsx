@@ -3,6 +3,7 @@ import { Columns2, Eye, GitBranch, Pencil, RotateCcw, Trash2 } from 'lucide-reac
 import { useMemo, useState } from 'react';
 import type { Revision } from '@/domain/revisions';
 import { computeRevisionDiff, summarizeRevisionDiff } from '@/domain/revisions';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { formatRelativeTime } from './formatTime';
 
 /**
@@ -74,10 +75,13 @@ export function RevisionRow({
                 setEditing(false);
               }}
               onKeyDown={(e) => {
+                if (isImeComposing(e)) return;
                 if (e.key === 'Enter') {
                   onRename(draft);
                   setEditing(false);
                 } else if (e.key === 'Escape') {
+                  // Cancels the rename only; the History panel stays open.
+                  e.preventDefault();
                   setDraft(revision.label ?? '');
                   setEditing(false);
                 }

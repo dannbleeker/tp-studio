@@ -1,5 +1,5 @@
 import type { Messages } from '@/i18n/types';
-import { entitiesOfType } from './graph';
+import { entitiesOfBuiltin } from './graph';
 import type { DiagramType, TPDocument } from './types';
 
 /**
@@ -35,17 +35,17 @@ export type NextStep = {
 export const nextStepFor = (doc: TPDocument): NextStep | null => {
   switch (doc.diagramType) {
     case 'crt':
-      return entitiesOfType(doc, 'rootCause').length > 0
+      return entitiesOfBuiltin(doc, 'rootCause').length > 0
         ? { diagram: 'ec', labelKey: 'crt' }
         : null;
     case 'ec':
-      return entitiesOfType(doc, 'want').length > 0 ? { diagram: 'frt', labelKey: 'ec' } : null;
+      return entitiesOfBuiltin(doc, 'want').length > 0 ? { diagram: 'frt', labelKey: 'ec' } : null;
     case 'frt':
-      return entitiesOfType(doc, 'injection').length > 0
+      return entitiesOfBuiltin(doc, 'injection').length > 0
         ? { diagram: 'prt', labelKey: 'frt' }
         : null;
     case 'prt':
-      return entitiesOfType(doc, 'intermediateObjective').length > 0
+      return entitiesOfBuiltin(doc, 'intermediateObjective').length > 0
         ? { diagram: 'tt', labelKey: 'prt' }
         : null;
     default:

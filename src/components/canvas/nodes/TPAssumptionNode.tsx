@@ -5,6 +5,7 @@ import { memo, useCallback, useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/shallow';
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { VIOLET_500 } from '@/domain/tokens';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 import type { TPAssumptionNode as TPAssumptionNodeType } from '../edges/flow-types';
@@ -80,7 +81,7 @@ function TPAssumptionNodeImpl({ id, data }: NodeProps<TPAssumptionNodeType>) {
         style={{ backgroundColor: VIOLET_500 }}
         aria-hidden
       />
-      <div className="flex flex-1 flex-col gap-1 px-3 py-2.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5">
         <span className="flex items-center gap-1 font-medium text-[11px] text-neutral-500 uppercase tracking-[0.06em] dark:text-neutral-400">
           <HelpCircle className="h-3 w-3 shrink-0" style={{ color: VIOLET_500 }} aria-hidden />
           <span>Assumption</span>
@@ -98,6 +99,10 @@ function TPAssumptionNodeImpl({ id, data }: NodeProps<TPAssumptionNodeType>) {
               endEditing();
             }}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) {
+                e.stopPropagation();
+                return;
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 e.currentTarget.blur();
@@ -110,7 +115,7 @@ function TPAssumptionNodeImpl({ id, data }: NodeProps<TPAssumptionNodeType>) {
             onClick={(e) => e.stopPropagation()}
           />
         ) : (
-          <span className="line-clamp-2 whitespace-pre-line text-neutral-900 text-node leading-snug dark:text-neutral-100">
+          <span className="wrap-break-word line-clamp-2 whitespace-pre-line text-neutral-900 text-node leading-snug dark:text-neutral-100">
             {assumption.text || (
               <span className="text-neutral-400 italic">Untitled — double-click to edit</span>
             )}

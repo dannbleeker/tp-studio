@@ -5,7 +5,7 @@
  * Two groups end up here, for the same reason from opposite directions:
  *
  *   1. **Export / preview vendor chunks.** Sessions 132 / 134 / 135 took
- *      jspdf, html2canvas, svg2pdf, pptxgen and MarkdownPreview out of
+ *      jspdf, html2canvas, pptxgen and MarkdownPreview out of
  *      the install-time precache because they are ~750 KB raw that most
  *      first-time visitors never touch. The `CacheFirst` runtime route
  *      kept them working offline — but only *after* the user had exported

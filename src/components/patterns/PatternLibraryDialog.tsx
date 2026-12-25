@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { diagramLabel } from '@/domain/entityPalettes';
 import { PATTERNS } from '@/domain/patterns';
 import type { DiagramType } from '@/domain/types';
@@ -36,7 +36,18 @@ import { undoRestoreAction } from '../ui/loadToast';
 // flow order as the DiagramTypePickerDialog so the two pickers feel
 // like the same family. Anything without patterns is filtered out at
 // render time.
-const FILTER_ORDER: DiagramType[] = ['crt', 'frt', 'prt', 'tt', 'ec', 'goalTree', 'st', 'freeform'];
+const FILTER_ORDER: DiagramType[] = [
+  'crt',
+  'frt',
+  'prt',
+  'tt',
+  'ec',
+  'goalTree',
+  'st',
+  'nbr',
+  'id',
+  'freeform',
+];
 
 const fitViewAfterLoad = (): void => {
   if (typeof window === 'undefined') return;
@@ -61,10 +72,13 @@ export function PatternLibraryDialog() {
   const docType = useDocumentStore((s) => currentDoc(s).diagramType);
   const docHasEntities = useDocumentStore((s) => Object.keys(currentDoc(s).entities).length > 0);
 
-  // Local filter state is seeded from the open-payload but the user
-  // can change it after the dialog opens. Reset is implicit — the
-  // initial state is captured on each open via `useState`.
+  // Local filter state is seeded from the open-payload but the user can
+  // change it afterwards. The component stays mounted between openings, so
+  // re-seed whenever a new payload arrives (each open creates one).
   const [filter, setFilter] = useState<DiagramType | 'all'>(state?.filter ?? 'all');
+  useEffect(() => {
+    if (state) setFilter(state.filter);
+  }, [state]);
 
   if (!state) return null;
 
@@ -148,7 +162,7 @@ export function PatternLibraryDialog() {
         </p>
       ) : (
         <ul
-          className="grid grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid min-h-40 grid-cols-1 content-start gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
           aria-label={pl.listLabel}
         >
           {visible.map((pattern) => {

@@ -132,7 +132,8 @@ export const exportToFlyingLogic = (doc: TPDocument): string => {
   lines.push('  <symbols>');
   for (const type of usedTypes) {
     const flClass =
-      ENTITY_TYPE_TO_FL[type] ?? resolveEntityTypeMeta(type, doc.customEntityClasses).label;
+      (Object.hasOwn(ENTITY_TYPE_TO_FL, type) ? ENTITY_TYPE_TO_FL[type] : undefined) ??
+      resolveEntityTypeMeta(type, doc.customEntityClasses).label;
     lines.push(`    <entityClass name="${escapeXml(flClass)}"/>`);
   }
   lines.push('  </symbols>');
@@ -145,8 +146,9 @@ export const exportToFlyingLogic = (doc: TPDocument): string => {
     const eid = eidByEntity.get(entity.id);
     if (eid === undefined) continue;
     const flClass =
-      ENTITY_TYPE_TO_FL[entity.type] ??
-      resolveEntityTypeMeta(entity.type, doc.customEntityClasses).label;
+      (Object.hasOwn(ENTITY_TYPE_TO_FL, entity.type)
+        ? ENTITY_TYPE_TO_FL[entity.type]
+        : undefined) ?? resolveEntityTypeMeta(entity.type, doc.customEntityClasses).label;
     lines.push(`      <vertex eid="${eid}" type="entity" entityClass="${escapeXml(flClass)}">`);
     lines.push(
       `        <attribute key="title" class="java.lang.String">${escapeXml(entity.title)}</attribute>`

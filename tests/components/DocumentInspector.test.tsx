@@ -284,3 +284,15 @@ describe('DocumentInspector — Performance frame (Phase 3 #5)', () => {
     expect(details.textContent).toContain('1/2 anchors');
   });
 });
+
+describe('DocumentInspector — collapsible sections stay put while editing', () => {
+  it('does not snap shut when the last filled field is emptied', () => {
+    act(() => useDocumentStore.getState().setSystemScope({ goal: 'x' }));
+    open();
+    const { container } = render(<DocumentInspector />);
+    const details = container.querySelector('details')!;
+    expect(details.open).toBe(true);
+    act(() => useDocumentStore.getState().setSystemScope({ goal: '' }));
+    expect(details.open).toBe(true);
+  });
+});

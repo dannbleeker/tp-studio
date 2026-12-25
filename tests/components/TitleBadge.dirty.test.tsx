@@ -37,7 +37,7 @@ describe('TitleBadge — linked-file dirty chip', () => {
   });
 
   it('shows the clean emerald chip (no "unsaved") when saved after the last edit', async () => {
-    await linkFile(docId(), fakeHandle('budget.tps.json'), updatedAt() + 5000);
+    await linkFile(docId(), fakeHandle('budget.tps.json'), updatedAt());
     const { findByText, queryByText, container } = render(<TitleBadge />);
     await findByText('budget.tps.json');
     expect(queryByText(/unsaved/)).toBeNull();

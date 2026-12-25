@@ -76,7 +76,7 @@ export function EntityPickerGrid({
         </p>
       ) : (
         <ul
-          className="grid grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2"
+          className="grid min-h-40 grid-cols-1 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-2"
           aria-label={gridAriaLabel}
         >
           {visible.map((entity) => {

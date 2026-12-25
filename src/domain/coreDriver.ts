@@ -1,6 +1,8 @@
 import { effectiveBackEdgeIds } from './backEdges';
+import { isOfBuiltin } from './entityPalettes';
 import {
-  entitiesOfType,
+  causalView,
+  entitiesOfBuiltin,
   getEntity,
   incomingEdges,
   reachableBackward,
@@ -28,7 +30,7 @@ import type { Entity, TPDocument } from './types';
  *   2. Otherwise, fall back to "any structural entity with no structural
  *      incoming edges" — entities at the bottom of the causal graph.
  *
- * Assumptions are excluded both as candidates and from the reach count.
+ * Notes and their edges are excluded from candidates and reach.
  */
 
 export type CoreDriverCandidate = {
@@ -69,47 +71,49 @@ const filterStructural = (doc: TPDocument, ids: Iterable<string>): string[] => {
  * O(V·(V+E)) BFS re-ran on every drag frame even though the topology
  * was unchanged. A reference hit means "graph unchanged → reuse".
  */
-const udeReachCache = new WeakMap<
+type ReachCache = WeakMap<
   TPDocument['entities'],
-  WeakMap<TPDocument['edges'], Map<string, number>>
->();
-const rootCauseReachCache = new WeakMap<
-  TPDocument['entities'],
-  WeakMap<TPDocument['edges'], Map<string, number>>
->();
+  WeakMap<TPDocument['edges'], WeakMap<object, Map<string, number>>>
+>;
+const udeReachCache: ReachCache = new WeakMap();
+const rootCauseReachCache: ReachCache = new WeakMap();
 
-const reachCacheGet = (
-  cache: WeakMap<TPDocument['entities'], WeakMap<TPDocument['edges'], Map<string, number>>>,
-  doc: TPDocument
-): Map<string, number> | undefined => cache.get(doc.entities)?.get(doc.edges);
+/** Third cache key: editing a class's `supersetOf` re-types entities without
+ *  touching them. */
+const NO_CLASSES = Object.freeze({});
 
-const reachCacheSet = (
-  cache: WeakMap<TPDocument['entities'], WeakMap<TPDocument['edges'], Map<string, number>>>,
-  doc: TPDocument,
-  value: Map<string, number>
-): void => {
+const reachCacheGet = (cache: ReachCache, doc: TPDocument): Map<string, number> | undefined =>
+  cache
+    .get(doc.entities)
+    ?.get(doc.edges)
+    ?.get(doc.customEntityClasses ?? NO_CLASSES);
+
+const reachCacheSet = (cache: ReachCache, doc: TPDocument, value: Map<string, number>): void => {
   let byEdges = cache.get(doc.entities);
   if (!byEdges) {
     byEdges = new WeakMap();
     cache.set(doc.entities, byEdges);
   }
-  byEdges.set(doc.edges, value);
+  let byClasses = byEdges.get(doc.edges);
+  if (!byClasses) {
+    byClasses = new WeakMap();
+    byEdges.set(doc.edges, byClasses);
+  }
+  byClasses.set(doc.customEntityClasses ?? NO_CLASSES, value);
 };
 
 export const udeReachCounts = (doc: TPDocument): Map<string, number> => {
   const cached = reachCacheGet(udeReachCache, doc);
   if (cached) return cached;
   const out = new Map<string, number>();
-  const udeIds = new Set<string>();
-  for (const e of Object.values(doc.entities)) {
-    if (e.type === 'ude') udeIds.add(e.id);
-  }
+  const causal = causalView(doc);
+  const udeIds = new Set<string>(entitiesOfBuiltin(doc, 'ude').map((e) => e.id));
   if (udeIds.size === 0) {
     reachCacheSet(udeReachCache, doc, out);
     return out;
   }
   for (const e of structuralEntities(doc)) {
-    const reach = reachableForward(doc, [e.id]);
+    const reach = reachableForward(causal, [e.id]);
     let count = 0;
     for (const id of reach) if (udeIds.has(id)) count++;
     if (count > 0) out.set(e.id, count);
@@ -136,10 +140,8 @@ export const rootCauseReachCounts = (doc: TPDocument): Map<string, number> => {
   const cached = reachCacheGet(rootCauseReachCache, doc);
   if (cached) return cached;
   const out = new Map<string, number>();
-  const rootIds = new Set<string>();
-  for (const e of Object.values(doc.entities)) {
-    if (e.type === 'rootCause') rootIds.add(e.id);
-  }
+  const causal = causalView(doc);
+  const rootIds = new Set<string>(entitiesOfBuiltin(doc, 'rootCause').map((e) => e.id));
   if (rootIds.size === 0) {
     reachCacheSet(rootCauseReachCache, doc, out);
     return out;
@@ -147,8 +149,8 @@ export const rootCauseReachCounts = (doc: TPDocument): Map<string, number> => {
   for (const e of structuralEntities(doc)) {
     // Skip root causes themselves — they feed nothing themselves; the
     // badge would always read ←1 (the entity itself) which is noise.
-    if (e.type === 'rootCause') continue;
-    const reach = reachableBackward(doc, [e.id]);
+    if (rootIds.has(e.id)) continue;
+    const reach = reachableBackward(causal, [e.id]);
     let count = 0;
     for (const id of reach) if (rootIds.has(id)) count++;
     if (count > 0) out.set(e.id, count);
@@ -184,12 +186,13 @@ export const findCoreDrivers = (doc: TPDocument): CoreDriverCandidate[] => {
 const computeCoreDrivers = (doc: TPDocument): CoreDriverCandidate[] => {
   const counts = udeReachCounts(doc);
   if (counts.size === 0) return [];
+  const causal = causalView(doc);
 
   // Pool: explicit rootCause entities if any exist, otherwise structural
   // leaves (no structural incoming).
   const explicit: Entity[] = [];
   for (const e of structuralEntities(doc)) {
-    if (e.type === 'rootCause') explicit.push(e);
+    if (isOfBuiltin(e.type, 'rootCause', doc.customEntityClasses)) explicit.push(e);
   }
   let pool: Entity[];
   if (explicit.length > 0) {
@@ -206,12 +209,12 @@ const computeCoreDrivers = (doc: TPDocument): CoreDriverCandidate[] => {
     // rootCause). `effectiveBackEdgeIds` is the same auto-detection the canvas
     // uses to draw the loop-closing arrow, so the entry point we pick here is
     // the one a reader already sees as the loop's "start".
-    const backEdges = effectiveBackEdgeIds(doc);
+    const backEdges = effectiveBackEdgeIds(causal);
     pool = [];
     for (const e of structuralEntities(doc)) {
       const ins = filterStructural(
         doc,
-        incomingEdges(doc, e.id)
+        incomingEdges(causal, e.id)
           .filter((edge) => !backEdges.has(edge.id))
           .map((edge) => edge.sourceId)
       );
@@ -219,7 +222,7 @@ const computeCoreDrivers = (doc: TPDocument): CoreDriverCandidate[] => {
     }
   }
 
-  const udeIds = new Set(entitiesOfType(doc, 'ude').map((e) => e.id));
+  const udeIds = new Set(entitiesOfBuiltin(doc, 'ude').map((e) => e.id));
 
   const scored: CoreDriverCandidate[] = pool
     // Session 135 / Perf #21 — reuse the cached `counts` map: a pool
@@ -228,7 +231,7 @@ const computeCoreDrivers = (doc: TPDocument): CoreDriverCandidate[] => {
     // a UDE still need the walk to recover the ordered `reachedUdeIds`.
     .filter((entity) => counts.has(entity.id))
     .map((entity) => {
-      const reach = reachableForward(doc, [entity.id]);
+      const reach = reachableForward(causal, [entity.id]);
       const reachedUdeIds: string[] = [];
       // `reach` now carries `EntityId` natively (see graph.ts), so no
       // cast is needed against the `Set<EntityId>` UDE lookup.

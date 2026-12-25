@@ -1,5 +1,7 @@
 import { resolveEntityTypeMeta } from './entityTypeMeta';
+import { nodeNamer } from './exportIds';
 import { structuralEntities } from './graph';
+import { cssColorToHex } from './safeCss';
 import type { TPDocument } from './types';
 
 /**
@@ -24,26 +26,46 @@ import type { TPDocument } from './types';
  * doesn't accept literal newlines inside labels, so we replace them with
  * `<br/>` (rendered as a line break in the SVG output). Embedded double
  * quotes are HTML-escaped because Mermaid's parser doesn't accept escaped
- * quotes inside `"..."`.
+ * quotes inside `"..."`. Other specials use Mermaid's own `#NN;` entity
+ * syntax (`&#91;` would render as `&[`). Literal text the importer would
+ * decode is escaped first, so the round trip is exact.
  */
 const mermaidLabel = (s: string): string =>
   s
+    .replace(/#(?=\w+;)/g, '#35;')
+    .replace(/&(?=quot;|#|\[|\]|\|)/g, '#38;')
+    .replace(/<(?=br\s*\/?\s*>)/g, '#60;')
     .replace(/"/g, '&quot;')
     // Square brackets close the node declaration. Mermaid's own parser tolerates
     // a `]` inside a quoted label, but OUR importer's `NODE_DECL_RE` matches
     // `\[[^\]]*\]`, so `Cost [USD] is high` round-tripped as "no nodes found"
     // (or, with edges present, degraded the title to the raw internal id).
-    // Escaped as HTML entities, which `decodeLabel` reverses.
-    .replace(/\[/g, '&#91;')
-    .replace(/\]/g, '&#93;')
+    // `|` likewise ends an edge label. `decodeLabel` reverses all three.
+    .replace(/\[/g, '#91;')
+    .replace(/\]/g, '#93;')
+    .replace(/\|/g, '#124;')
     .replace(/\r?\n/g, '<br/>');
 
-/** Coerce an entity id to a safe Mermaid identifier (alphanumeric + underscore). */
-const mermaidId = (id: string): string => `n_${id.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+/**
+ * `classDef` styles are comma-separated and the faint fill appends an alpha
+ * byte, which only works on 6-digit hex. Custom classes may hold any safe CSS
+ * colour: expand / convert what we can, drop what would break the statement.
+ */
+const classStyle = (color: string): string => {
+  const c = color.trim();
+  const hex = cssColorToHex(c);
+  if (hex) return `stroke:${hex},stroke-width:2px,fill:${hex}1a`;
+  // Named colours and #rrggbbaa are valid strokes but take no alpha suffix.
+  return /^(#[0-9a-f]+|[a-z]+)$/i.test(c) ? `stroke:${c},stroke-width:2px` : 'stroke-width:2px';
+};
 
 export const exportToMermaid = (doc: TPDocument): string => {
   const structural = structuralEntities(doc).sort(
     (a, b) => a.annotationNumber - b.annotationNumber
+  );
+  const mermaidId = nodeNamer(
+    'n_',
+    structural.map((e) => e.id)
   );
 
   const lines: string[] = [];
@@ -64,7 +86,8 @@ export const exportToMermaid = (doc: TPDocument): string => {
   for (const e of structural) {
     // B10: doc-aware lookup so custom-class entities pick up their label.
     const meta = resolveEntityTypeMeta(e.type, doc.customEntityClasses);
-    const label = `#${e.annotationNumber} ${meta.label}<br/>${e.title || 'Untitled'}`;
+    // "\n", not a literal `<br/>`, which `mermaidLabel` would escape as user text.
+    const label = `#${e.annotationNumber} ${meta.label}\n${e.title || 'Untitled'}`;
     lines.push(`  ${mermaidId(e.id)}["${mermaidLabel(label)}"]`);
   }
 
@@ -92,20 +115,15 @@ export const exportToMermaid = (doc: TPDocument): string => {
   // class lines, so a round-trip via Mermaid drops the custom class
   // info but preserves the structure (no error).
   const usedTypes = new Set<string>(structural.map((e) => e.type));
+  // Named the same way as the nodes, so two custom classes can't share a style.
+  const typeName = nodeNamer('type_', usedTypes);
   if (usedTypes.size > 0) lines.push('');
   for (const type of usedTypes) {
     const meta = resolveEntityTypeMeta(type, doc.customEntityClasses);
-    // Sanitise the class suffix so a custom id with dashes still
-    // parses as a valid Mermaid classDef name (Mermaid identifiers
-    // allow `[A-Za-z0-9_]+`).
-    const classSuffix = type.replace(/[^a-zA-Z0-9_]/g, '_');
-    lines.push(
-      `  classDef type_${classSuffix} stroke:${meta.stripeColor},stroke-width:2px,fill:${meta.stripeColor}1a;`
-    );
+    lines.push(`  classDef ${typeName(type)} ${classStyle(meta.stripeColor)};`);
   }
   for (const e of structural) {
-    const classSuffix = e.type.replace(/[^a-zA-Z0-9_]/g, '_');
-    lines.push(`  class ${mermaidId(e.id)} type_${classSuffix};`);
+    lines.push(`  class ${mermaidId(e.id)} ${typeName(e.type)};`);
   }
 
   return `${lines.join('\n')}\n`;

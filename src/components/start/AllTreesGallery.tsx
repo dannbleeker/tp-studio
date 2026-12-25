@@ -10,7 +10,7 @@ import type { SavedTree } from './useSavedTrees';
  * already loaded (passed down from StartPage), so filtering is instant,
  * client-side, and case-insensitive over the tree title + its diagram-type tag
  * (e.g. typing "crt" or "sales" both narrow the grid). Distinct from the
- * header's "Search trees…" button, which opens the ⌘K command palette; this is
+ * header's "Search commands…" button, which opens the ⌘K command palette; this is
  * an in-place filter of the gallery you're looking at.
  */
 export function AllTreesGallery({ trees }: { trees: SavedTree[] }) {

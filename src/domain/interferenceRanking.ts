@@ -1,4 +1,5 @@
-import { entitiesOfType, incomingEdges } from './graph';
+import { isOfBuiltin } from './entityPalettes';
+import { entitiesOfBuiltin, incomingEdges } from './graph';
 import { interferenceImpact } from './interference';
 import type { Entity, TPDocument } from './types';
 
@@ -41,7 +42,7 @@ export const rankInterferences = (doc: TPDocument): InterferenceRankItem[] => {
 
 const computeRanking = (doc: TPDocument): InterferenceRankItem[] => {
   if (doc.diagramType !== 'id') return [];
-  const interferences = entitiesOfType(doc, 'obstacle');
+  const interferences = entitiesOfBuiltin(doc, 'obstacle');
   if (interferences.length === 0) return [];
 
   const withMinutes = interferences.map((entity) => ({
@@ -57,7 +58,9 @@ const computeRanking = (doc: TPDocument): InterferenceRankItem[] => {
     // Paired IO: an incoming edge from an intermediateObjective (IO → interference).
     pairedIoId: incomingEdges(doc, entity.id)
       .map((e) => e.sourceId)
-      .find((sid) => doc.entities[sid]?.type === 'intermediateObjective'),
+      .find((sid) =>
+        isOfBuiltin(doc.entities[sid]?.type ?? '', 'intermediateObjective', doc.customEntityClasses)
+      ),
   }));
 
   items.sort((a, b) => {

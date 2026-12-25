@@ -1,9 +1,17 @@
 import type { StateCreator } from 'zustand';
 import { newRevisionId } from '@/domain/ids';
-import { importFromJSON, listSavedDocIds, removeDocFromStorage } from '@/domain/persistence';
-import type { Revision } from '@/domain/revisions';
+import {
+  importFromJSON,
+  listSavedDocIds,
+  loadSavedDoc,
+  removeDocFromStorage,
+  saveDocToLocalStorage,
+} from '@/domain/persistence';
+import { preserveLinks } from '@/domain/preserveLinks';
+import { computeRevisionDiff, isEmptyDiff, type Revision } from '@/domain/revisions';
 import type { DocumentId, TPDocument } from '@/domain/types';
 import { readJSON, STORAGE_KEYS, writeJSON } from '@/services/storage/storage';
+import { reconcileMirrorLinks, stripLinksToDoc } from './documentSlice/linkPrune';
 import { currentDoc } from './selectors';
 import type { RootStore } from './types';
 
@@ -191,6 +199,15 @@ export const createRevisionsSlice: StateCreator<RootStore, [], [], RevisionsSlic
   // not-yet-final state. Boot with an empty list; `src/store/index.ts`
   // calls `reloadRevisionsForActiveDoc()` once after store construction
   // to populate the active-doc's history from disk.
+  /** Take over other tabs' swept links and persist the ones that changed. Links
+   *  ride outside history, so this is no undo step. */
+  const publishLinkSweep = ({ docs, changed }: ReturnType<typeof stripLinksToDoc>): void => {
+    if (changed.length === 0) return;
+    const { activeDocId, doc } = get();
+    set({ docs, doc: docs[activeDocId] ?? doc });
+    for (const d of changed) saveDocToLocalStorage(d);
+  };
+
   return {
     revisions: [],
 
@@ -246,6 +263,11 @@ export const createRevisionsSlice: StateCreator<RootStore, [], [], RevisionsSlic
         saveRevisionsByDoc(next);
         // The Start library (`useSavedTrees`) re-scans storage on this bump.
         set({ savedDocsVersion: get().savedDocsVersion + 1 });
+        // Gone for good, so the same clean-up as `deleteSavedDoc`.
+        for (const docId of forgotten) {
+          get().removeDocFromJourney(docId as DocumentId);
+          publishLinkSweep(stripLinksToDoc(get().docs, docId as DocumentId));
+        }
       }
       return { docsForgotten, revisionsDropped };
     },
@@ -263,7 +285,9 @@ export const createRevisionsSlice: StateCreator<RootStore, [], [], RevisionsSlic
       // revision gets migrated). Abort the restore (no swap) if it won't validate.
       let restored: TPDocument;
       try {
-        restored = importFromJSON(JSON.stringify(target.doc));
+        // Links live outside history (see `preserveLinks`), so a snapshot taken
+        // before one was made must not strip this side of it.
+        restored = preserveLinks(importFromJSON(JSON.stringify(target.doc)), doc);
       } catch {
         // Used to be a bare `return`: the user clicked Restore, the canvas did
         // not change, and nothing said why. A snapshot that won't validate is
@@ -315,6 +339,8 @@ export const createRevisionsSlice: StateCreator<RootStore, [], [], RevisionsSlic
       // flag so docMetaSlice skips its hook for this one swap.
       suppressNextAutoSnapshot = true;
       get().setDocument(restored);
+      // As undo / redo do: linked entities may have vanished or come back.
+      publishLinkSweep(reconcileMirrorLinks(get().docs, doc, restored));
       if (safetySaved) set({ revisions: nextList });
     },
 
@@ -424,4 +450,23 @@ export const autoSnapshotOutgoing = (outgoing: TPDocument, reason: string): void
   };
   const next = trim([revision, ...list]);
   saveRevisionsByDoc({ ...byDoc, [outgoing.id]: next });
+};
+
+/**
+ * Before `incoming` overwrites a saved body with the same id, keep that body as a
+ * revision when it holds different content. Returns whether one was captured.
+ */
+export const snapshotSupersededSavedDoc = (incoming: TPDocument): boolean => {
+  const saved = loadSavedDoc(incoming.id);
+  if (!saved || isEmptyDiff(computeRevisionDiff(saved, incoming))) return false;
+  const byDoc = loadRevisionsByDoc();
+  const list = byDoc[saved.id] ?? [];
+  const revision: Revision = {
+    id: newRevisionId(),
+    docId: saved.id,
+    capturedAt: Date.now(),
+    doc: cloneDoc(saved),
+    label: 'Auto: before a different copy was opened',
+  };
+  return saveRevisionsByDoc({ ...byDoc, [saved.id]: trim([revision, ...list]) });
 };

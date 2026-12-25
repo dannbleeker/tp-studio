@@ -39,8 +39,7 @@ const steps = [
     label: 'biome',
     argv: ['./node_modules/@biomejs/biome/bin/biome', 'check', 'src', 'tests'],
     fast: true,
-    fixHint:
-      'node ./node_modules/@biomejs/biome/bin/biome check --write --unsafe src tests  (then re-run)',
+    fixHint: 'node ./node_modules/@biomejs/biome/bin/biome check --write src tests  (then re-run)',
   },
   { label: 'knip', argv: ['./node_modules/knip/bin/knip.js', '--no-progress'], fast: true },
   {

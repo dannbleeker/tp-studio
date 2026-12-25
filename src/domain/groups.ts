@@ -84,12 +84,13 @@ export const descendantIds = (doc: GroupsHost, groupId: string): Set<string> => 
   const stack: string[] = [groupId];
   while (stack.length) {
     const cur = stack.pop()!;
-    const g = doc.groups[cur];
+    // `hasOwn`: an imported member id "toString" is not a nested group.
+    const g = Object.hasOwn(doc.groups, cur) ? doc.groups[cur] : undefined;
     if (!g) continue;
     for (const m of g.memberIds) {
       if (out.has(m)) continue;
       out.add(m);
-      if (doc.groups[m]) stack.push(m);
+      stack.push(m);
     }
   }
   inner.set(groupId, out);
@@ -125,7 +126,7 @@ export const descendantEntityCount = (doc: TPDocument, groupId: string): number 
   if (hit !== undefined) return hit;
   let count = 0;
   for (const m of descendantIds(doc, groupId)) {
-    if (doc.entities[m]) count++;
+    if (Object.hasOwn(doc.entities, m)) count++;
   }
   counts.set(groupId, count);
   return count;

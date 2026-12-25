@@ -1,4 +1,5 @@
-import { incomingEdges } from './graph';
+import { isOfBuiltin } from './entityPalettes';
+import { entitiesOfBuiltin, incomingEdges } from './graph';
 import { newDocumentId, newEdgeId, newEntityId } from './ids';
 import type { Edge, Entity, TPDocument } from './types';
 
@@ -17,8 +18,8 @@ import type { Edge, Entity, TPDocument } from './types';
  */
 export const spawnPRTFromID = (sourceDoc: TPDocument): TPDocument => {
   const t = Date.now();
-  const interferences = Object.values(sourceDoc.entities).filter((e) => e.type === 'obstacle');
-  const sourceGoal = Object.values(sourceDoc.entities).find((e) => e.type === 'goal');
+  const interferences = entitiesOfBuiltin(sourceDoc, 'obstacle');
+  const sourceGoal = entitiesOfBuiltin(sourceDoc, 'goal')[0];
 
   let ann = 0;
   const entities: Entity[] = [];
@@ -50,13 +51,15 @@ export const spawnPRTFromID = (sourceDoc: TPDocument): TPDocument => {
       updatedAt: t,
       position: { x: 120 + i * 260, y: 260 },
     });
-    edges.push({ id: newEdgeId(), sourceId: obstacleId, targetId: goalId, kind: 'sufficiency' });
+    edges.push({ id: newEdgeId(), sourceId: obstacleId, targetId: goalId, kind: 'necessity' });
 
     // Its paired injection (an incoming IO edge on the ID) becomes the
     // Intermediate Objective; synthesize a placeholder title when unpaired.
     const pairedIo = incomingEdges(sourceDoc, interference.id)
       .map((e) => sourceDoc.entities[e.sourceId])
-      .find((src) => src?.type === 'intermediateObjective');
+      .find((src) =>
+        isOfBuiltin(src?.type ?? '', 'intermediateObjective', sourceDoc.customEntityClasses)
+      );
     ann += 1;
     const ioId = newEntityId();
     entities.push({
@@ -69,7 +72,7 @@ export const spawnPRTFromID = (sourceDoc: TPDocument): TPDocument => {
       updatedAt: t,
       position: { x: 120 + i * 260, y: 460 },
     });
-    edges.push({ id: newEdgeId(), sourceId: ioId, targetId: obstacleId, kind: 'sufficiency' });
+    edges.push({ id: newEdgeId(), sourceId: ioId, targetId: obstacleId, kind: 'necessity' });
   });
 
   const titlePrefix = (sourceDoc.title || 'Interference Diagram').slice(0, 40);

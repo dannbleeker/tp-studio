@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/shallow';
+import { hasEscapeLayer } from '@/hooks/escapeLayers';
 import { useCompareDiff } from '@/hooks/useCompareDiff';
 import { useDocumentStore } from '@/store';
 
@@ -32,7 +33,8 @@ export function CompareBanner() {
   useEffect(() => {
     if (!compareRevisionId) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // A dialog or menu opened over the canvas closes first.
+      if (e.key === 'Escape' && !e.defaultPrevented && !hasEscapeLayer()) {
         e.preventDefault();
         closeCompare();
       }

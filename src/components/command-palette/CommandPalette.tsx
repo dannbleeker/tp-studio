@@ -3,6 +3,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { paletteScore } from '@/domain/paletteScore';
 import { findMatches } from '@/domain/search';
 import { paletteKbdForCommand } from '@/domain/shortcuts';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useDelayedFocus } from '@/hooks/useDelayedFocus';
 import { jumpToEntity } from '@/services/jumpToEntity';
 import { getRecentCommandIds, recordRecentCommand } from '@/services/storage/recentCommands';
@@ -193,7 +194,7 @@ export function CommandPalette() {
 
   /**
    * Render one command row. The active row's index drives the violet
-   * highlight + arrow-key target; mouse-enter snaps the active index to
+   * highlight + arrow-key target; mouse movement snaps the active index to
    * the hovered row so keyboard and mouse don't fight over the cursor.
    *
    * The `idx` parameter is the index into the *flat* list (above) so
@@ -228,7 +229,9 @@ export function CommandPalette() {
               ? 'bg-accent-50 text-accent-900 dark:bg-accent-950/50 dark:text-accent-200'
               : 'text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-neutral-900'
           )}
-          onMouseEnter={() => setActiveIndex(idx)}
+          // `move`, not `enter`: a row that appears under a resting pointer also
+          // fires `enter`, and took the highlight from the best match.
+          onMouseMove={() => setActiveIndex(idx)}
           onClick={() => runCommand(cmd)}
         >
           <span className="flex items-center gap-2">
@@ -264,8 +267,14 @@ export function CommandPalette() {
         aria-autocomplete="list"
         aria-label="Command search"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          // New results: Enter runs the best match, not whatever row the old
+          // highlight's index lands on.
+          setActiveIndex(0);
+        }}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActiveIndex((i) => Math.min(flatList.length - 1, i + 1));

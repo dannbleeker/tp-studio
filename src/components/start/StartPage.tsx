@@ -37,9 +37,9 @@ export function StartPage() {
   const togglePalette = useDocumentStore((s) => s.togglePalette);
 
   return (
-    <div className="flex flex-1 overflow-hidden bg-white dark:bg-neutral-950">
+    <div className="flex flex-1 flex-col overflow-hidden bg-white sm:flex-row dark:bg-neutral-950">
       <StartSidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center justify-between gap-3 border-neutral-200 border-b px-6 py-3 dark:border-neutral-800">
           <span className="font-medium text-neutral-900 text-sm dark:text-neutral-100">
             {SECTION_TITLE[section]}
@@ -51,7 +51,7 @@ export function StartPage() {
             className="flex w-full max-w-xs items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-neutral-400 text-sm transition hover:border-neutral-300 hover:text-neutral-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-neutral-700"
           >
             <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span className="flex-1 truncate text-left">Search trees…</span>
+            <span className="flex-1 truncate text-left">Search commands…</span>
             <kbd className="rounded border border-neutral-200 px-1.5 py-0.5 font-medium text-[10px] text-neutral-400 dark:border-neutral-700">
               {isMac ? '⌘K' : 'Ctrl K'}
             </kbd>
@@ -94,7 +94,7 @@ function StartSectionBody({ section }: { section: StartSection }) {
       return (
         <TreeGallery
           trees={trees.filter((t) => t.openWarnings > 0)}
-          emptyMessage="All clear — no open trees have logic reservations to review."
+          emptyMessage="All clear — no trees have logic reservations to review."
         />
       );
     case 'learn':

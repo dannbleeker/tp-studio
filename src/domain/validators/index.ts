@@ -1,4 +1,6 @@
+import { customClassOf } from '../entityPalettes';
 import { validationFingerprint } from '../fingerprint';
+import { causalView } from '../graph';
 import type { ClrTier, DiagramType, TPDocument, Warning } from '../types';
 import { additionalCauseRuleFor } from './additionalCause';
 import { causalityExistenceRule } from './causalityExistence';
@@ -285,6 +287,24 @@ const RULES_BY_DIAGRAM: Record<DiagramType, TieredRule[]> = {
  * registered tier onto every warning before returning. WarningsList
  * (Block C / E5) reads `w.tier` to group rendered warnings.
  */
+/**
+ * What the rules see: note edges dropped, and each custom-class entity typed as
+ * the builtin its `supersetOf` names. Applied here once so no rule's edge lookup
+ * or `type ===` test can forget either. Warnings carry only ids, so nothing from
+ * this view reaches the user's document.
+ */
+const ruleView = (doc: TPDocument): TPDocument => {
+  const causal = causalView(doc);
+  const classes = doc.customEntityClasses;
+  if (!classes) return causal;
+  const entities = Object.values(causal.entities).map((e) => {
+    const builtin = customClassOf(classes, e.type)?.supersetOf;
+    // `note` is excluded: notes are told apart by their own type, above.
+    return [e.id, builtin && builtin !== 'note' ? { ...e, type: builtin } : e] as const;
+  });
+  return { ...causal, entities: Object.fromEntries(entities) };
+};
+
 // Session 85 (#8) — per-doc-reference memo. `validate(doc)` runs every
 // registered CLR rule's `fn(doc)` flatmap; with 20+ rules registered
 // per diagram type, that's a real cost on each call. WeakMap keyed by
@@ -346,8 +366,9 @@ export const validate = (doc: TPDocument): Warning[] => {
     return fpHit;
   }
 
+  const view = ruleView(doc);
   const result = RULES_BY_DIAGRAM[doc.diagramType].flatMap((r) =>
-    r.fn(doc).map((w) => ({ ...w, tier: r.tier }))
+    r.fn(view).map((w) => ({ ...w, tier: r.tier }))
   );
   validateCache.set(doc, result);
   fingerprintCache.set(fp, result);

@@ -1,4 +1,5 @@
-import { createDocument, createEdge, createEntity } from './factory';
+import { createDocument, createEdge, createEntity, defaultEdgeKind } from './factory';
+import { pruneSingletonJunctors } from './graphPrune';
 import { isEntityType } from './guards';
 import type { DiagramType, Edge, EdgeId, Entity, EntityId, EntityType, TPDocument } from './types';
 
@@ -30,7 +31,8 @@ import type { DiagramType, Edge, EdgeId, Entity, EntityId, EntityType, TPDocumen
 const NODE_DECL_RE = /^(\w+)\s*(\[[^\]]*\]|\([^)]*\)|\{[^}]*\})$/;
 // Edge line: `id1 -->|label| id2` or `id1 ==> id2` etc. Captures source,
 // arrow kind, optional label, target.
-const EDGE_RE = /^(\w+)\s*(-->|==>)\s*(?:\|([^|]*)\|\s*)?(\w+)$/;
+// A quoted label may hold a raw `|` (files exported before it was escaped).
+const EDGE_RE = /^(\w+)\s*(-->|==>)\s*(?:\|(\s*"[^"]*"\s*|[^|]*)\|\s*)?(\w+)$/;
 const CLASS_DECL_RE = /^class\s+([\w,\s]+)\s+type_(\w+);?$/;
 const FRONTMATTER_TITLE_RE = /^title:\s*(.+)$/;
 
@@ -56,14 +58,17 @@ const decodeLabel = (raw: string): string => {
     s = s.slice(1, -1);
   }
   // Decode escapes our exporter applies: `<br/>` → newline, `&quot;` → `"`,
-  // and the bracket entities it uses so a `]` in a title can't close the node
-  // declaration early.
-  s = s
-    .replace(/<br\s*\/?\s*>/g, '\n')
-    .replace(/&quot;/g, '"')
-    .replace(/&#91;/g, '[')
-    .replace(/&#93;/g, ']');
-  return s;
+  // Mermaid's `#NN;` codes, and the `&#91;` / `&#93;` older exports wrote.
+  // One pass, so decoded text is never decoded again.
+  return s.replace(
+    /<br\s*\/?\s*>|&quot;|#quot;|&#(91|93);|#(\d{1,7});/g,
+    (match: string, legacy?: string, code?: string) => {
+      if (match.startsWith('<')) return '\n';
+      if (match.endsWith('quot;')) return '"';
+      const point = Number(legacy ?? code);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : match;
+    }
+  );
 };
 
 /**
@@ -260,6 +265,7 @@ export const importFromMermaid = (raw: string, diagramType: DiagramType = 'crt')
     const created = createEdge({
       sourceId: sId,
       targetId: tId,
+      kind: defaultEdgeKind(diagramType),
       ...(andGroupId ? { andGroupId } : {}),
     });
     const final: Edge = {
@@ -273,7 +279,8 @@ export const importFromMermaid = (raw: string, diagramType: DiagramType = 'crt')
   return {
     ...base,
     entities: Object.fromEntries(entities.map((e) => [e.id, e])),
-    edges: Object.fromEntries(edges.map((e) => [e.id, e])),
+    // A lone `a ==> b` is an AND of one; the app never holds those.
+    edges: pruneSingletonJunctors(Object.fromEntries(edges.map((e) => [e.id, e]))),
     nextAnnotationNumber: nextAnnotation,
   };
 };

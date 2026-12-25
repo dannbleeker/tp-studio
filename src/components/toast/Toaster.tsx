@@ -40,7 +40,8 @@ export function Toaster() {
       // a wide-text toast still overlapped the Controls / MiniMap
       // stack. 80 px = ~32 px Controls height + ~32 px MiniMap
       // height + breathing room.
-      className="pointer-events-none fixed bottom-20 left-1/2 z-40 flex -translate-x-1/2 flex-col items-center gap-2"
+      // `w-max`: from `left-1/2` it would shrink to the half screen that is left.
+      className="pointer-events-none fixed bottom-20 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2"
     >
       {toasts.map((t) => {
         const Icon = ICONS[t.kind];

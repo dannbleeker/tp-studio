@@ -328,6 +328,29 @@ const assumptionsByEdge = (doc: TPDocument): ReadonlyMap<string, readonly Assump
 export const assumptionsForEdge = (doc: TPDocument, edgeId: string): readonly Assumption[] =>
   assumptionsByEdge(doc).get(edgeId) ?? EMPTY_ASSUMPTION_RESULT;
 
+const causalViewCache = new WeakMap<object, unknown>();
+
+/**
+ * `doc` without the edges that touch a non-causal entity — the edge-side twin of
+ * {@link structuralEntities}. A note's edge is a dotted "see also", so anything
+ * that reads causality (validators, reasoning exports, reach) starts here
+ * instead of re-testing endpoints. Returns `doc` itself when there is nothing to
+ * drop, so the edge-index caches keep hitting.
+ */
+export const causalView = <T extends Pick<TPDocument, 'entities' | 'edges'>>(doc: T): T => {
+  const hit = causalViewCache.get(doc) as T | undefined;
+  if (hit) return hit;
+  const touchesNote = (id: string): boolean => {
+    const entity = doc.entities[id];
+    return entity !== undefined && isNonCausal(entity);
+  };
+  const all = Object.entries(doc.edges);
+  const kept = all.filter(([, e]) => !touchesNote(e.sourceId) && !touchesNote(e.targetId));
+  const view = kept.length === all.length ? doc : { ...doc, edges: Object.fromEntries(kept) };
+  causalViewCache.set(doc, view);
+  return view;
+};
+
 // Session 85 — per-doc-reference memo. `structuralEntities` is called
 // from 44+ sites (validators, exporters, emission, inspector, layout,
 // CoreDriver, htmlExport, dotExport, edgeReading, …) — typically
@@ -397,16 +420,12 @@ export const getEntity = (doc: TPDocument, id: string): Entity | undefined =>
   doc.entities[id as EntityId];
 
 /**
- * LA5 pinned-entity filter. An entity is "pinned" iff it carries a stored
- * `Entity.position` that the auto-layout pipeline should honor as a fixed
- * coordinate. Centralizing the rule means a future schema change only has
- * to update one helper.
+ * Entities carrying a stored `Entity.position`. Only hand-positioned diagrams
+ * (EC) draw from it; auto-layout ignores it, so the fingerprint is the reader.
  */
-// Session 135 / Perf #11 — WeakMap-cached on `doc.entities`. Called
-// per render from `useGraphPositions` AND both fingerprints (the
-// layout-key build runs it unconditionally each render); the immutable
-// store update gives a new entities reference exactly when a pin moves,
-// so the cache invalidates precisely when it must.
+// Session 135 / Perf #11 — WeakMap-cached on `doc.entities`: the layout key is
+// built on every render, and the immutable store gives a new reference exactly
+// when a position changes.
 const pinnedEntitiesCache = new WeakMap<TPDocument['entities'], Entity[]>();
 export const pinnedEntities = (doc: TPDocument): Entity[] => {
   const cached = pinnedEntitiesCache.get(doc.entities);

@@ -99,6 +99,14 @@ export const createGroupsSlice: StateCreator<RootStore, [], [], GroupsSlice> = (
       // canvas the user can't navigate out of. (Deleting a *different* group
       // leaves the hoist valid, so only clear on an exact match.)
       if (get().hoistedGroupId === id) set({ hoistedGroupId: null });
+      // Likewise a selection naming it: the Inspector would stay open, empty.
+      const { selection } = get();
+      if (selection.kind === 'groups') {
+        const left = selection.ids.filter((groupId) => groupId !== id);
+        if (left.length < selection.ids.length) {
+          set({ selection: left.length > 0 ? { kind: 'groups', ids: left } : { kind: 'none' } });
+        }
+      }
     },
 
     renameGroup: (id, title) => {
@@ -137,7 +145,20 @@ export const createGroupsSlice: StateCreator<RootStore, [], [], GroupsSlice> = (
           memberIds: [...cur.memberIds, memberId],
           updatedAt: Date.now(),
         };
-        return touch({ ...prev, groups: { ...prev.groups, [groupId]: next } });
+        const groups = { ...prev.groups, [groupId]: next };
+        // A nested group has one parent (`deleteGroup` relies on it), so
+        // nesting it elsewhere is a move.
+        if (isGroup) {
+          for (const [id, g] of Object.entries(prev.groups)) {
+            if (id === groupId || !g.memberIds.includes(memberId)) continue;
+            groups[id] = {
+              ...g,
+              memberIds: g.memberIds.filter((m) => m !== memberId),
+              updatedAt: Date.now(),
+            };
+          }
+        }
+        return touch({ ...prev, groups });
       });
     },
 

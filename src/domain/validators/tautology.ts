@@ -17,7 +17,8 @@ export const tautologyRule = (doc: TPDocument): UntieredWarning[] => {
     const sole = outgoing[0];
     if (outgoing.length !== 1 || !sole) continue;
     const child = doc.entities[sole.targetId];
-    if (!child) continue;
+    // Two blank cards are identical, but say nothing yet.
+    if (!child || !e.title.trim() || !child.title.trim()) continue;
     if (similarity(e.title, child.title) >= SIMILARITY_THRESHOLD) {
       out.push(makeWarning(doc, 'tautology', { kind: 'entity', id: e.id }, 'tautology'));
     }

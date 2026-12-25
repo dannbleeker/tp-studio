@@ -89,13 +89,15 @@ describe('reconnectEdge — re-target an existing connector', () => {
     if (!grp.ok) throw new Error('grouping failed');
     expect(edgeOf(e1.id).andGroupId).toBe(grp.groupId);
 
-    // Move e1's TARGET (c → d): it leaves that convergence.
-    store().reconnectEdge(e1.id, a.id, d.id);
-    expect(edgeOf(e1.id).andGroupId).toBeUndefined();
-
     // Move e2's SOURCE (b → d), target stays c: membership preserved.
     store().reconnectEdge(e2.id, d.id, c.id);
     expect(edgeOf(e2.id).andGroupId).toBe(grp.groupId);
+
+    // Move e1's TARGET (c → d): it leaves that convergence, and the member it
+    // leaves behind is not an "AND of one".
+    store().reconnectEdge(e1.id, a.id, b.id);
+    expect(edgeOf(e1.id).andGroupId).toBeUndefined();
+    expect(edgeOf(e2.id).andGroupId).toBeUndefined();
   });
 
   it('is undoable', () => {

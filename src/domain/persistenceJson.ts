@@ -2,9 +2,11 @@ import { isLocale } from '@/i18n/locale';
 import type { Locale } from '@/i18n/types';
 import { errorMessage } from '@/services/errors';
 import { isCloudType } from './cloudType';
+import { withoutControlChars } from './controlChars';
 import { pruneDanglingEdges, pruneSingletonJunctors } from './graphPrune';
 import { isDiagramType, isObject, isTrueMap } from './guards';
 import { CURRENT_SCHEMA_VERSION, migrateToCurrent } from './migrations';
+import { isInheritedKey } from './persistenceFieldValidators';
 import {
   validateAssumption,
   validateComment,
@@ -34,7 +36,7 @@ export const exportToJSON = (doc: TPDocument): string => JSON.stringify(doc, nul
 export const importFromJSON = (raw: string): TPDocument => {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = withoutControlChars(JSON.parse(raw));
   } catch (err) {
     throw new Error(`Invalid document: not valid JSON (${errorMessage(err)}).`);
   }
@@ -52,7 +54,10 @@ export const importFromJSON = (raw: string): TPDocument => {
   if (parsed.schemaVersion !== CURRENT_SCHEMA_VERSION) {
     throw new Error(`Unsupported schemaVersion: ${String(parsed.schemaVersion)}`);
   }
-  if (typeof parsed.id !== 'string') throw new Error('Invalid document: missing id.');
+  if (typeof parsed.id !== 'string' || parsed.id === '') {
+    throw new Error('Invalid document: missing id.');
+  }
+  if (isInheritedKey(parsed.id)) throw new Error('Invalid document: reserved id.');
   if (!isDiagramType(parsed.diagramType)) {
     throw new Error('Invalid document: bad diagramType.');
   }
@@ -90,10 +95,13 @@ export const importFromJSON = (raw: string): TPDocument => {
     (m, a) => (typeof a?.annotationNumber === 'number' ? Math.max(m, a.annotationNumber) : m),
     0
   );
+  // A stored counter that lags behind the cards (a hand-edited or merged file)
+  // would mint a number already on the canvas, so it can only ever move up.
+  const firstFree = Math.max(maxEntityAnn, maxAssumptionAnn) + 1;
   const nextAnnotationNumber: number =
     typeof parsed.nextAnnotationNumber === 'number'
-      ? parsed.nextAnnotationNumber
-      : Math.max(maxEntityAnn, maxAssumptionAnn) + 1;
+      ? Math.max(parsed.nextAnnotationNumber, firstFree)
+      : firstFree;
   const layoutConfig = validateLayoutConfig(parsed.layoutConfig);
   const systemScope = validateSystemScope(parsed.systemScope);
   const methodChecklist = validateMethodChecklist(parsed.methodChecklist);

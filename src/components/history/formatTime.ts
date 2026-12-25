@@ -19,5 +19,8 @@ export const formatRelativeTime = (ms: number): string => {
   if (hr < 24) return `${hr}h ago`;
   const day = Math.floor(hr / 24);
   if (day < 7) return `${day}d ago`;
-  return new Date(ms).toISOString().slice(0, 10);
+  // An imported file can carry a number no calendar covers, and `toISOString`
+  // throws on it. This renders on the start page, so it must never throw.
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? 'unknown date' : date.toISOString().slice(0, 10);
 };

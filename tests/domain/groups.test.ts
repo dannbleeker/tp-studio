@@ -136,3 +136,10 @@ describe('visibleEntityIdsForHoist', () => {
     expect(visible.has(c.id)).toBe(false);
   });
 });
+
+describe('descendantIds — prototype keys', () => {
+  it('does not treat a member id "toString" as a nested group', () => {
+    const groups = { g: { id: 'g', memberIds: ['toString'] } };
+    expect([...descendantIds({ groups } as never, 'g')]).toEqual(['toString']);
+  });
+});

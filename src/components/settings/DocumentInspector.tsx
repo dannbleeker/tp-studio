@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { X } from 'lucide-react';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/shallow';
 import { Field } from '@/components/inspector/Field';
 import { MarkdownField } from '@/components/inspector/MarkdownField';
@@ -170,13 +170,7 @@ export function DocumentInspector() {
           of empty textareas. The `<details>` summary line shows how many
           questions are filled to give a sense of completeness.
         */}
-        <details
-          className="rounded-md border border-neutral-200 dark:border-neutral-800"
-          // Auto-open when at least one scope field is already filled, so a
-          // user re-opening the dialog sees their existing answers without
-          // an extra click.
-          {...(Object.keys(systemScope).length > 0 ? { open: true } : {})}
-        >
+        <InitiallyOpenDetails initiallyOpen={Object.keys(systemScope).length > 0}>
           <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-neutral-600 text-xs uppercase tracking-wider dark:text-neutral-300">
             {d.systemScope}
             <span className="ml-2 font-normal text-neutral-400 normal-case tracking-normal">
@@ -201,7 +195,7 @@ export function DocumentInspector() {
               </Field>
             ))}
           </div>
-        </details>
+        </InitiallyOpenDetails>
 
         {/*
           Performance frame (TP Basics gap #5) — optional gap-analysis anchors:
@@ -210,10 +204,7 @@ export function DocumentInspector() {
           General to every diagram type — a facilitation note, nothing keys
           off it. Mirrors the System Scope collapsible above.
         */}
-        <details
-          className="rounded-md border border-neutral-200 dark:border-neutral-800"
-          {...(performanceLow || performanceHigh ? { open: true } : {})}
-        >
+        <InitiallyOpenDetails initiallyOpen={Boolean(performanceLow || performanceHigh)}>
           <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-neutral-600 text-xs uppercase tracking-wider dark:text-neutral-300">
             {d.performanceFrame}
             <span className="ml-2 font-normal text-neutral-400 normal-case tracking-normal">
@@ -245,7 +236,7 @@ export function DocumentInspector() {
               />
             </Field>
           </div>
-        </details>
+        </InitiallyOpenDetails>
 
         {/*
           Method checklist — per-diagram canonical recipe. Auto-opens when
@@ -253,10 +244,7 @@ export function DocumentInspector() {
           re-open. The list itself is rendered by `MethodChecklist` which
           reads the canonical step catalog from `methodChecklist.ts`.
         */}
-        <details
-          className="rounded-md border border-neutral-200 dark:border-neutral-800"
-          {...(doneCount > 0 ? { open: true } : {})}
-        >
+        <InitiallyOpenDetails initiallyOpen={doneCount > 0}>
           <summary className="cursor-pointer select-none px-3 py-2 font-semibold text-neutral-600 text-xs uppercase tracking-wider dark:text-neutral-300">
             {d.methodChecklist}
             <span className="ml-2 font-normal text-neutral-400 normal-case tracking-normal">
@@ -276,7 +264,7 @@ export function DocumentInspector() {
               onToggle={setMethodStep}
             />
           </div>
-        </details>
+        </InitiallyOpenDetails>
 
         {diagramType === 'ec' && (
           <Field label={d.ecVerbalStyle}>
@@ -438,5 +426,23 @@ function Stat({
       </dt>
       <dd className="text-neutral-800 text-sm dark:text-neutral-100">{value}</dd>
     </div>
+  );
+}
+
+/** A `<details>` whose open state is decided once, when the dialog opens. A
+ *  live-derived `open` snapped the section shut under the cursor as soon as the
+ *  user emptied its last field. */
+function InitiallyOpenDetails({
+  initiallyOpen,
+  children,
+}: {
+  initiallyOpen: boolean;
+  children: ReactNode;
+}) {
+  const [open] = useState(initiallyOpen);
+  return (
+    <details className="rounded-md border border-neutral-200 dark:border-neutral-800" open={open}>
+      {children}
+    </details>
   );
 }

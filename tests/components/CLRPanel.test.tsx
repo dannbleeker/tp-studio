@@ -67,3 +67,13 @@ describe('CLRPanel — progressive gating (A4, opt-in)', () => {
     expect(screen.getAllByText(/disconnected from the graph|no title/i).length).toBeGreaterThan(0);
   });
 });
+
+describe('CLRPanel — Browse Lock', () => {
+  it('does not resolve a reservation while locked', () => {
+    seedMultiTier();
+    useDocumentStore.getState().setBrowseLocked(true);
+    render(<CLRPanel />);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Resolve:/ })[0]!);
+    expect(useDocumentStore.getState().doc.resolvedWarnings).toEqual({});
+  });
+});

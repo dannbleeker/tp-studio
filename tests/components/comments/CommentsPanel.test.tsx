@@ -48,6 +48,21 @@ describe('CommentsPanel', () => {
     expect(container.textContent).toContain('No comments yet');
   });
 
+  it('drops the CLR filter when the last comment with a category is deleted', () => {
+    const tagged = s().addComment({ kind: 'document' }, 'Tagged', 'clarity');
+    s().addComment({ kind: 'document' }, 'Plain remark');
+    act(() => s().openCommentsPanel());
+    const { container, getByLabelText } = render(<CommentsPanel />);
+    act(() => {
+      fireEvent.change(getByLabelText('Filter by CLR category'), {
+        target: { value: 'entity-existence' },
+      });
+    });
+    expect(container.textContent).toContain('No comments match this filter.');
+    act(() => s().deleteComment(tagged!.id));
+    expect(container.textContent).toContain('Plain remark');
+  });
+
   it('adds a comment anchored to the selected entity via the composer', () => {
     const e = seedEntity('Root cause');
     act(() => {
@@ -550,7 +565,7 @@ describe('CommentsPanel', () => {
 
   // ── jumpToAnchor — entity anchor WITH a canvas node + requestAnimationFrame ─
 
-  it('clicking the anchor chip on an entity comment calls setCenter when node exists', () => {
+  it('clicking the anchor chip on an entity comment calls setCenter when node exists', async () => {
     const e = seedEntity('JumpEntityWithCanvas');
     act(() => {
       s().openCommentsPanel();
@@ -569,7 +584,8 @@ describe('CommentsPanel', () => {
     const anchorChip = container.querySelector('li button') as HTMLButtonElement;
     act(() => fireEvent.click(anchorChip));
 
-    // getNode is called synchronously inside jumpToAnchor before the rAF.
+    // `jumpToEntity` centres in a frame callback, once the reveal has rendered.
+    await vi.waitFor(() => expect(mockSetCenter).toHaveBeenCalled());
     expect(mockGetNode).toHaveBeenCalledWith(e.id);
   });
 

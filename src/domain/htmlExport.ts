@@ -1,5 +1,5 @@
 import { DIAGRAM_TYPE_LABEL, resolveEntityTypeMeta } from './entityTypeMeta';
-import { entitiesOfType, structuralEntities } from './graph';
+import { entitiesOfBuiltin, structuralEntities } from './graph';
 import { isSafeCssColor } from './safeCss';
 import { ACCENT } from './tokens';
 import type { Entity, TPDocument } from './types';
@@ -10,12 +10,12 @@ import { verbalisedECText } from './verbalisation';
  *
  * Generates a single `.html` file that:
  *   - Renders the document read-only (no editing affordances).
- *   - Inlines all CSS and JS so the file works offline / behind a
+ *   - Inlines its CSS (there is no script) so the file works offline / behind a
  *     firewall / shared via email.
  *   - Embeds the JSON document so a future "edit this snapshot in TP
  *     Studio" round-trip path can lift the data back out.
  *   - For EC docs, surfaces the verbalisation form and lists the
- *     assumptions under each arrow.
+ *     assumptions.
  *
  * The current implementation is a *minimal* viewer — entity titles
  * laid out in a CSS grid that mirrors the diagram's logical structure
@@ -49,6 +49,7 @@ const VIEWER_CSS = `
     color: #171717;
     background: #fafafa;
     line-height: 1.5;
+    overflow-wrap: anywhere;
   }
   header { padding: 24px 32px; border-bottom: 1px solid #e5e5e5; background: white; }
   header h1 { margin: 0; font-size: 22px; }
@@ -69,7 +70,7 @@ const VIEWER_CSS = `
     border-radius: 8px; background: white; margin-bottom: 6px;
   }
   .entity .stripe { width: 4px; border-radius: 2px; }
-  .entity .body { flex: 1; }
+  .entity .body { flex: 1; min-width: 0; }
   .entity .type {
     font-size: 10px; font-weight: 600; text-transform: uppercase;
     letter-spacing: 0.05em; color: #737373;
@@ -162,7 +163,7 @@ const renderAssumptions = (doc: TPDocument): string => {
 };
 
 const renderInjections = (doc: TPDocument): string => {
-  const injections = entitiesOfType(doc, 'injection');
+  const injections = entitiesOfBuiltin(doc, 'injection');
   if (injections.length === 0) return '';
   const rows = injections.map((e) => renderEntity(e, doc)).join('\n');
   return `<section><h2>Injections (${injections.length})</h2>${rows}</section>`;

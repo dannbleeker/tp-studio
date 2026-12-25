@@ -44,6 +44,8 @@ test.describe('TP Studio smoke', () => {
 
   test('Cmd+K opens the command palette', async ({ page }) => {
     await page.goto('/?test=1');
+    // The key listener is attached after the first paint; `load` can come sooner.
+    await expect(page.getByRole('button', { name: /search or run a command/i })).toBeVisible();
     // Ctrl+K works as a substitute for Cmd+K on non-Mac CI runners; the
     // app binding listens to either modifier.
     await page.keyboard.press('Control+K');

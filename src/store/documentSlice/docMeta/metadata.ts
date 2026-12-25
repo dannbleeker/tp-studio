@@ -150,10 +150,12 @@ export function createMetadataActions({
 
     resolveWarning: (warningId) => {
       applyDocChange((prev) =>
-        touch({
-          ...prev,
-          resolvedWarnings: { ...prev.resolvedWarnings, [warningId]: true },
-        })
+        prev.resolvedWarnings[warningId]
+          ? prev
+          : touch({
+              ...prev,
+              resolvedWarnings: { ...prev.resolvedWarnings, [warningId]: true },
+            })
       );
     },
 
@@ -364,7 +366,9 @@ export function createMetadataActions({
     // ── B10: custom entity classes ──────────────────────────────────
     upsertCustomEntityClass: (entityClass) => {
       applyDocChange((prev) => {
-        const existing = prev.customEntityClasses?.[entityClass.id];
+        const existing = Object.hasOwn(prev.customEntityClasses ?? {}, entityClass.id)
+          ? prev.customEntityClasses?.[entityClass.id]
+          : undefined;
         // No-op guard: identical entry → preserve history-coalesce
         // semantics.
         if (
@@ -388,7 +392,7 @@ export function createMetadataActions({
 
     removeCustomEntityClass: (id) => {
       applyDocChange((prev) => {
-        if (!prev.customEntityClasses || !(id in prev.customEntityClasses)) return prev;
+        if (!prev.customEntityClasses || !Object.hasOwn(prev.customEntityClasses, id)) return prev;
         const { [id]: _drop, ...rest } = prev.customEntityClasses;
         // Empty map collapses to undefined so the doc doesn't carry
         // a useless `customEntityClasses: {}` after the last class is

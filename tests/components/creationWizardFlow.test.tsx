@@ -125,3 +125,33 @@ describe('CreationWizardPanel — step flow', () => {
     expect(s().creationWizard).toBeNull();
   });
 });
+
+describe('CreationWizardPanel — guards', () => {
+  it('writes nothing while Browse Lock is on', () => {
+    openWizard('crt');
+    s().setBrowseLocked(true);
+    render(<CreationWizardPanel />);
+    fillNext('Late orders');
+    expect(Object.keys(doc().entities)).toHaveLength(0);
+    expect(s().creationWizard?.step).toBe(0);
+  });
+
+  it('ignores the Enter that confirms an IME candidate', () => {
+    openWizard('crt');
+    render(<CreationWizardPanel />);
+    const input = screen.getAllByRole('textbox')[0] as HTMLElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: 'かな' } });
+    });
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    });
+    expect(Object.keys(doc().entities)).toHaveLength(0);
+  });
+
+  it('names Current Reality Trees on the CRT opt-out', () => {
+    openWizard('crt');
+    render(<CreationWizardPanel />);
+    expect(screen.getByText(/new Current Reality Trees/)).toBeTruthy();
+  });
+});

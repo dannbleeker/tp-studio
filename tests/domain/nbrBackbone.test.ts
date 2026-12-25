@@ -64,3 +64,17 @@ describe('nbrBackbone', () => {
     expect(nbrBackbone(makeDoc([inj, eff], [makeEdge(inj.id, eff.id)], 'nbr'))).toBeNull();
   });
 });
+
+describe('nbrBackbone cache', () => {
+  it('recomputes when a custom class changes what it is a superset of', () => {
+    const inj = makeEntity({ type: 'injection' });
+    const risk = makeEntity({ type: 'risk' as never });
+    const doc = makeDoc([inj, risk], [makeEdge(inj.id, risk.id)], 'nbr');
+    expect(nbrBackbone(doc)).toBeNull();
+    const reclassed = {
+      ...doc,
+      customEntityClasses: { risk: { id: 'risk', label: 'Risk', supersetOf: 'ude' as const } },
+    };
+    expect(nbrBackbone(reclassed)).not.toBeNull();
+  });
+});

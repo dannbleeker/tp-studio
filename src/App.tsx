@@ -219,12 +219,12 @@ function PrintFooter() {
   return <div className="print-footer">Exported {PRINT_DATE_STAMP} · TP Studio</div>;
 }
 
-// FL-EX9 / FL-CO1 — boot-time effects. Both fire exactly once per
-// module load (StrictMode double-invokes `App` but never the module
-// init); we guard with module-level flags so a hard refresh resets the
-// state but a StrictMode remount doesn't duplicate.
+// FL-EX9 / FL-CO1 — module-level guards: StrictMode double-invokes `App`'s
+// effects but never the module init. The recovery toast fires once per load;
+// the share hash is only held while that link is loading, so the same link
+// can be pasted again later.
 let recoveryToastShown = false;
-let shareLinkBootHandled = false;
+let shareHashLoading: string | null = null;
 
 export function App() {
   useThemeClass();
@@ -289,20 +289,20 @@ export function App() {
   // so the shared doc opens in a NEW tab by default (the receiver's own
   // work stays in its own tab); in opt-out "replace" mode `setDocument`'s
   // built-in safety snapshot preserves the outgoing doc as a revision.
+  // Runs at boot and on `hashchange` (a link pasted into an open tab's address
+  // bar doesn't reload the page). No cancel-on-cleanup: StrictMode's cleanup
+  // would discard the only load, and the store outlives the component.
   useEffect(() => {
-    if (shareLinkBootHandled) return;
-    shareLinkBootHandled = true;
-    if (typeof window === 'undefined') return;
-    const hash = window.location.hash;
-    if (!hash.startsWith('#!share=')) return;
-    let cancelled = false;
-    void (async () => {
+    const loadShareLink = async () => {
+      const hash = window.location.hash;
+      if (!hash.startsWith('#!share=') || hash === shareHashLoading) return;
+      shareHashLoading = hash;
       // Lazy — `shareLink` (CompressionStream + the doc decoder) only loads on the
-      // <1% `#!share=` boot path, so it leaves the main `index` chunk (bundle #6).
+      // <1% `#!share=` path, so it leaves the main `index` chunk (bundle #6).
       const { clearShareHash, parseShareHash } = await import('./services/shareLink');
       try {
         const shared = await parseShareHash(hash);
-        if (cancelled || !shared) return;
+        if (!shared) return;
         openDocInTab(shared);
         setBrowseLocked(true);
         clearShareHash();
@@ -311,14 +311,16 @@ export function App() {
           'Loaded from share link. Browse Lock is on — toggle it off to edit your own copy.'
         );
       } catch (err) {
-        if (cancelled) return;
         clearShareHash();
         showToast('error', err instanceof Error ? err.message : 'Share link could not be opened.');
+      } finally {
+        if (shareHashLoading === hash) shareHashLoading = null;
       }
-    })();
-    return () => {
-      cancelled = true;
     };
+    const onHashChange = () => void loadShareLink();
+    onHashChange();
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, [openDocInTab, setBrowseLocked, showToast]);
 
   return (

@@ -3,7 +3,7 @@ import { Lightbulb, ListChecks, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/shallow';
 import { nbrBackbone } from '@/domain/nbrBackbone';
-import type { EdgeWeight, Entity, Warning } from '@/domain/types';
+import type { EdgeKind, EdgeWeight, Entity, Warning } from '@/domain/types';
 import { useEdge, useEntity } from '@/hooks/useSelected';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
@@ -185,8 +185,19 @@ export function EdgeInspector({ edgeId, warnings }: { edgeId: string; warnings: 
           </Field>
         </>
       )}
-      <Field label="Kind" as="group">
-        <p className="text-neutral-500 text-xs uppercase tracking-wider">{edge.kind}</p>
+      {/* Editable, because `logic-type-mismatch` asks the user to change it and a
+          link drawn before new links followed the diagram's logic has no other way out. */}
+      <Field label="Kind">
+        <Select
+          ariaLabel="Edge kind"
+          value={edge.kind}
+          disabled={locked}
+          onChange={(next) => updateEdge(edgeId, { kind: next as EdgeKind })}
+          options={[
+            { value: 'sufficiency', label: 'Sufficiency (this, therefore that)' },
+            { value: 'necessity', label: 'Necessity (in order to, must)' },
+          ]}
+        />
       </Field>
       <Field label="Label">
         <TextInput

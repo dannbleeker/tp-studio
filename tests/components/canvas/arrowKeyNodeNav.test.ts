@@ -17,7 +17,6 @@ import { seedConnectedPair, seedEntity } from '../../helpers/seedDoc';
 const { mockFlowRef } = vi.hoisted(() => ({
   mockFlowRef: {
     current: {
-      setNodes: vi.fn(),
       getInternalNode: (_id: string) =>
         undefined as
           | {
@@ -208,7 +207,7 @@ describe('findNeighborInDirection — selection rules', () => {
 // useArrowKeyNodeNav — hook-level tests
 //
 // These tests exercise the full event-handler path: keydown on window →
-// guard checks → findNeighborInDirection → store.selectEntity + RF setNodes.
+// guard checks → findNeighborInDirection → store.selectEntity.
 //
 // Setup helpers:
 //   - `makeFocusedNode(id)` — injects a real DOM node with the
@@ -232,7 +231,6 @@ const makeFocusedNode = (id: string): HTMLDivElement => {
 /** Build a positions map into the module-level mock so the hook picks it up. */
 const makeFlow = (positions: Record<string, FakeNode>) => {
   mockFlowRef.current = {
-    setNodes: vi.fn(),
     getInternalNode: (id: string) => {
       const p = positions[id];
       if (!p) return undefined;
@@ -248,7 +246,6 @@ beforeEach(() => {
   resetStoreForTest();
   // Reset the mock to a clean state without position data.
   mockFlowRef.current = {
-    setNodes: vi.fn(),
     getInternalNode: () => undefined,
   };
 });
@@ -430,13 +427,14 @@ describe('useArrowKeyNodeNav — happy path: navigation in all four directions',
     if (sel.kind === 'entities') expect(sel.ids).toEqual([right.id]);
   });
 
-  it('calls flow.setNodes to mirror the selection into React Flow', () => {
+  it('leaves the arrows to the step-through in presentation mode', () => {
     const { center } = buildCross();
     useDocumentStore.getState().selectEntity(center.id);
+    useDocumentStore.setState({ appMode: 'presentation' });
     makeFocusedNode(center.id);
     renderHook(() => useArrowKeyNodeNav());
-    fireKey('ArrowUp');
-    expect(mockFlowRef.current.setNodes).toHaveBeenCalled();
+    fireKey('ArrowRight');
+    expect(useDocumentStore.getState().selection).toEqual({ kind: 'entities', ids: [center.id] });
   });
 
   it('moves DOM focus to the target node element', () => {

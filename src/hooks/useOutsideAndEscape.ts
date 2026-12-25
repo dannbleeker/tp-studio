@@ -1,4 +1,5 @@
 import { type RefObject, useEffect } from 'react';
+import { useEscapeLayer } from './escapeLayers';
 
 /**
  * While `active` is true, calls `onDismiss` when the user:
@@ -14,23 +15,21 @@ export function useOutsideAndEscape(
   onDismiss: () => void,
   active: boolean
 ): void {
+  const isTopLayer = useEscapeLayer(active, onDismiss);
+
   useEffect(() => {
     if (!active) return undefined;
 
     const onMouseDown = (e: MouseEvent) => {
+      // A confirm stacked on a dialog is "outside" it, but the click is the confirm's.
+      if (!isTopLayer()) return;
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         onDismiss();
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onDismiss();
-    };
-
     window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [active, containerRef, onDismiss]);
+  }, [active, containerRef, onDismiss, isTopLayer]);
 }

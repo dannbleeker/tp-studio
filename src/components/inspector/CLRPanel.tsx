@@ -17,6 +17,7 @@ import type { ClrTier, TPDocument, Warning, WarningTarget } from '@/domain/types
 import { useDocWarnings } from '@/hooks/useDocWarnings';
 import { useClrText } from '@/i18n/useClrText';
 import { useT } from '@/i18n/useT';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { getCanvasInstance } from '@/services/canvasRef';
 import { runWarningAction } from '@/services/warningActions';
 import { useDocumentStore } from '@/store';
@@ -115,7 +116,7 @@ export function CLRPanel() {
   };
 
   const runAction = (w: Warning): void => {
-    if (!w.action) return;
+    if (!w.action || !guardWriteOrToast()) return;
     const state = useDocumentStore.getState();
     const ok = runWarningAction(state, currentDoc(state), w);
     showToast(
@@ -313,15 +314,17 @@ export function CLRPanel() {
                                   className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-[10px] text-amber-900 transition hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-100 dark:hover:bg-amber-900/60"
                                 >
                                   <Wand2 className="h-3 w-3" aria-hidden />
-                                  {w.action.label}
+                                  {clr.actionLabel(w.action)}
                                 </button>
                               )}
                             </div>
                             <button
                               type="button"
-                              onClick={() =>
-                                w.resolved ? unresolveWarning(w.id) : resolveWarning(w.id)
-                              }
+                              onClick={() => {
+                                if (!guardWriteOrToast()) return;
+                                if (w.resolved) unresolveWarning(w.id);
+                                else resolveWarning(w.id);
+                              }}
                               aria-label={
                                 w.resolved
                                   ? `Reopen: ${clr.message(w)}`

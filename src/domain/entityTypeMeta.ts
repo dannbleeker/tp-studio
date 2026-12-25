@@ -17,7 +17,8 @@ import {
   Syringe,
   Zap,
 } from 'lucide-react';
-import { CUSTOM_CLASS_ICONS, type CustomClassIconName } from './entityTypeIcons';
+import { customClassOf } from './entityPalettes';
+import { customClassIcon } from './entityTypeIcons';
 import { type EdgePaletteId, ENTITY_STRIPE_COLOR, NODE_STRIPE_PALETTES } from './tokens';
 import type { CustomEntityClass, EntityType, TPDocument } from './types';
 
@@ -39,7 +40,7 @@ export {
   paletteForDoc,
 } from './entityPalettes';
 // Re-exports — keep `@/domain/entityTypeMeta` the single import surface.
-export { CUSTOM_CLASS_ICONS, type CustomClassIconName } from './entityTypeIcons';
+export { CUSTOM_CLASS_ICONS, customClassIcon } from './entityTypeIcons';
 
 export type EntityTypeMeta = {
   // Session 85 (#1) — widened from `EntityType` to `EntityType | string`
@@ -48,7 +49,7 @@ export type EntityTypeMeta = {
   // Most consumers only ever read `meta.type` as a string (display label,
   // serialization, css class key) — narrowing to the union was decorative.
   // Cases that need to discriminate built-in vs custom use the runtime
-  // check `type in ENTITY_TYPE_META`.
+  // check `Object.hasOwn(ENTITY_TYPE_META, type)`.
   type: EntityType | string;
   label: string;
   stripeColor: string;
@@ -197,19 +198,20 @@ export const resolveEntityTypeMeta = (
   palette: EdgePaletteId = 'default'
 ): EntityTypeMeta => {
   // 1. Built-in: cast is safe because the key set of ENTITY_TYPE_META
-  //    IS the EntityType union, and `in` proved membership.
-  if (typeId in ENTITY_TYPE_META) {
+  //    IS the EntityType union, and `hasOwn` proved membership. Not `in`: an
+  //    imported type "constructor" matched the prototype and crashed rendering.
+  if (Object.hasOwn(ENTITY_TYPE_META, typeId)) {
     const base = ENTITY_TYPE_META[typeId as EntityType];
     if (palette === 'default') return base;
     return { ...base, stripeColor: NODE_STRIPE_PALETTES[palette][typeId as EntityType] };
   }
   // 2. Custom class for the doc.
-  const custom = customClasses?.[typeId];
+  const custom = customClassOf(customClasses, typeId);
   if (custom) {
     // B2: icon name lookup from the curated catalogue; falls back to
     // the generic Box when missing or referencing an icon we don't
     // ship (e.g. a doc imported with a name added in a later version).
-    const icon = (custom.icon && CUSTOM_CLASS_ICONS[custom.icon as CustomClassIconName]) || Box;
+    const icon = customClassIcon(custom.icon) ?? Box;
     return {
       // We use the typeId as the "type" — downstream consumers treat
       // it as opaque (display only).

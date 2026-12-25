@@ -30,25 +30,28 @@ const node = (x: number, y: number, w = 220, h = 72): Geo => ({
 
 describe('computeJunctors', () => {
   // Groups now carry their cause source ids so the circle can center over the
-  // causes (Session 171). `grp` fills the sortable `sourceKey`. Empty sources →
-  // the helper falls back to sitting under the target (first paint / unmeasured).
+  // causes (Session 171). `grp` fills the sortable `sourceKey`. A group
+  // whose causes are all off the canvas draws nothing.
   const grp = (
     id: string,
     kind: 'AND' | 'OR' | 'XOR',
     targetId: string,
-    sourceIds: string[] = [],
+    sourceIds: string[] = ['s1'],
     additional = false
   ) => ({ id, kind, targetId, sourceIds, sourceKey: [...sourceIds].sort().join(','), additional });
 
-  it('falls back to under the target when no causes are measured — (x + w/2, bottom + offset)', () => {
+  it('sits under the target when its cause is straight below it', () => {
     const groups = [grp('g1', 'AND', 't1')];
-    const lookup = new Map<string, Geo>([['t1', node(100, 200)]]);
+    const lookup = new Map<string, Geo>([
+      ['t1', node(100, 200)],
+      ['s1', node(100, 400)],
+    ]);
     expect(computeJunctors(groups, (id) => lookup.get(id))).toEqual([
       {
         id: 'g1',
         kind: 'AND',
         additional: false,
-        cx: 210, // 100 + 220/2 — no causes yet → fall back to the target's X
+        cx: 210, // 100 + 220/2
         tx: 210,
         ty: 272, // 200 + 72
         cy: 272 + JUNCTOR_CENTER_OFFSET_Y,
@@ -56,9 +59,17 @@ describe('computeJunctors', () => {
     ]);
   });
 
+  it('draws nothing when every cause is collapsed or hidden', () => {
+    const lookup = new Map<string, Geo>([['t1', node(100, 200)]]);
+    expect(computeJunctors([grp('g1', 'AND', 't1')], (id) => lookup.get(id))).toEqual([]);
+  });
+
   it('passes the additional (magnitudinal) flavour through (A3)', () => {
-    const groups = [grp('g1', 'AND', 't1', [], true)];
-    const lookup = new Map<string, Geo>([['t1', node(0, 0)]]);
+    const groups = [grp('g1', 'AND', 't1', ['s1'], true)];
+    const lookup = new Map<string, Geo>([
+      ['t1', node(0, 0)],
+      ['s1', node(0, 200)],
+    ]);
     expect(computeJunctors(groups, (id) => lookup.get(id))[0]?.additional).toBe(true);
   });
 
@@ -158,6 +169,7 @@ describe('computeJunctors', () => {
     const groups = [grp('g1', 'XOR', 't1')];
     const lookup = new Map<string, Geo>([
       ['t1', { internals: { positionAbsolute: { x: 0, y: 0 } } }],
+      ['s1', { internals: { positionAbsolute: { x: 0, y: 200 } } }],
     ]);
     expect(computeJunctors(groups, (id) => lookup.get(id))[0]).toMatchObject({
       cx: 110, // 220/2
@@ -166,10 +178,12 @@ describe('computeJunctors', () => {
   });
 
   it('emits one junctor per group, preserving kind', () => {
-    const groups = [grp('a', 'AND', 't1'), grp('b', 'XOR', 't2')];
+    const groups = [grp('a', 'AND', 't1', ['s1']), grp('b', 'XOR', 't2', ['s2'])];
     const lookup = new Map<string, Geo>([
       ['t1', node(0, 0)],
       ['t2', node(500, 0)],
+      ['s1', node(0, 200)],
+      ['s2', node(500, 200)],
     ]);
     const out = computeJunctors(groups, (id) => lookup.get(id));
     expect(out.map((j) => `${j.kind}:${j.cx}`)).toEqual(['AND:110', 'XOR:610']);

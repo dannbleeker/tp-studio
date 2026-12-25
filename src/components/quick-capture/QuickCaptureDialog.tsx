@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { type CaptureNode, parseQuickCapture } from '@/domain/quickCapture';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useDelayedFocus } from '@/hooks/useDelayedFocus';
 import { guardWriteOrToast } from '@/services/browseLock';
 import { applyQuickCapture } from '@/services/quickCapture';
@@ -99,6 +100,7 @@ export function QuickCaptureDialog() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                 e.preventDefault();
                 submit();

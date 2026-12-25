@@ -89,16 +89,10 @@ export interface TpTestHook {
    */
   openSideBySide: (revisionId: string) => void;
   /**
-   * Session 95 — drive selection through React Flow's own API, which
-   * fires `onSelectionChange` → our Canvas handler mirrors it back
-   * to the store. Matches the production data flow exactly (click
-   * on node → RF updates `selected: true` → onSelectionChange fires
-   * → store mirror). Used by the SelectionToolbar e2e instead of
-   * `page.click()` because the latter raced with RF's mount-time
-   * empty `onSelectionChange` in headless CI Chromium.
-   *
-   * Returns `true` when the instance + node exist; `false` when
-   * either isn't there yet (caller can retry).
+   * Session 95 — select an entity once React Flow has mounted its node, without
+   * the gesture timing of a real click (`e2e/canvas-selection.spec.ts` covers
+   * those). Returns `false` while the instance or node isn't there yet (caller
+   * can retry).
    */
   selectNodeViaRF: (id: string) => boolean;
   /**
@@ -286,19 +280,10 @@ export const maybeInstallTestHook = (): void => {
     },
     getSelection: () => useDocumentStore.getState().selection,
     selectNodeViaRF: (id) => {
+      // The store owns the canvas selection (see `useCanvasSelection`), so this
+      // is the write a click ends in.
       const instance = getCanvasInstance();
-      if (!instance) return false;
-      // Single-select: target node `selected: true`, everything else
-      // `selected: false`. Matches what React Flow does internally on
-      // a plain click.
-      instance.setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === id })));
-      // Also write directly to our store. The toolbar's visibility
-      // depends on our store's `selection`, not RF's internal state.
-      // RF's `onSelectionChange` would normally mirror the setNodes
-      // call to our store, but in CI Chromium the mirror callback
-      // doesn't always fire (likely because RF dedupes when its
-      // internal selection state didn't actually change between
-      // render passes). Writing to both eliminates the race.
+      if (!instance?.getNode(id)) return false;
       useDocumentStore.getState().selectEntities([id]);
       return true;
     },

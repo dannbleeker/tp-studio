@@ -54,7 +54,7 @@ const IMPORT_ACTIONS: ImportAction[] = [
   {
     id: 'json',
     label: 'TP Studio JSON',
-    hint: 'Open a .tps.json file. Full fidelity round-trip — every entity, edge, group, assumption, revision.',
+    hint: 'Open a .tps.json file. Full fidelity round-trip — every entity, edge, group and assumption. Revision history isn’t part of the file.',
     run: async (s) => {
       const doc = await pickJSON();
       if (doc) {
@@ -66,7 +66,7 @@ const IMPORT_ACTIONS: ImportAction[] = [
   {
     id: 'flying-logic',
     label: 'Flying Logic file',
-    hint: 'Open a .fll diagram exported from Flying Logic. Entity types + edges + groups map across.',
+    hint: 'Open a .logicx, .logic or .xlogic diagram from Flying Logic. Entity types + edges + groups map across.',
     run: async (s) => {
       const doc = await pickFlyingLogic();
       if (doc) {

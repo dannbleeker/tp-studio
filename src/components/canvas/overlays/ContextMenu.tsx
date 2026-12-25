@@ -1,5 +1,5 @@
 import { useShallow } from 'zustand/shallow';
-import { defaultEntityType, paletteForDoc, resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
+import { paletteForDoc, resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
 import { outgoingEdges } from '@/domain/graph';
 import { presetByTitle } from '@/domain/groupPresets';
 import { spawnECFromConflict } from '@/domain/spawnEC';
@@ -10,6 +10,7 @@ import { confirmAndDeleteEntity, confirmAndDeleteSelection } from '@/services/co
 import { layoutSiblingOrder, moveEntityInSiblingOrder } from '@/services/siblingOrder';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
+import { addEntityAtPoint } from '../addEntityAtPoint';
 import { ContextMenuList } from './ContextMenuList';
 import { leadingVerbItems, type MenuItem } from './contextMenuItems';
 
@@ -25,7 +26,7 @@ export function ContextMenu() {
   //       single-entity right-click)
   //
   //   actions (stable refs across renders — listed for readability):
-  //     - close, addEntity, beginEditing, updateEntity,
+  //     - close, beginEditing, updateEntity,
   //       ungroupAnd, ungroupOr, ungroupXor,
   //       toggleEntityCollapsed, swapEntities, showToast, setDocument,
   //       createGroupFromSelection
@@ -43,7 +44,6 @@ export function ContextMenu() {
     menu,
     close,
     selection,
-    addEntity,
     beginEditing,
     updateEntity,
     ungroupAnd,
@@ -65,7 +65,6 @@ export function ContextMenu() {
         menu: s.contextMenu,
         close: s.closeContextMenu,
         selection: s.selection,
-        addEntity: s.addEntity,
         beginEditing: s.beginEditing,
         updateEntity: s.updateEntity,
         ungroupAnd: s.ungroupAnd,
@@ -126,7 +125,12 @@ export function ContextMenu() {
       };
       const result: MenuItem[] = [{ kind: 'header', label: `${ids.length} edges here` }];
       for (const id of ids) {
-        result.push({ kind: 'action', label: edgeLabel(id), run: () => selectEdge(id) });
+        result.push({
+          kind: 'action',
+          label: edgeLabel(id),
+          readOnly: true,
+          run: () => selectEdge(id),
+        });
       }
       return result;
     }
@@ -198,7 +202,7 @@ export function ContextMenu() {
       const hasDownstream = outgoingEdges(docForPalette, id).length > 0;
       // Leading non-destructive verbs (Add child, Add parent) come
       // from the selection-verb registry. Rename + the rest of the
-      // single-entity menu (Convert-to, Pin/Unpin, Spawn-EC, NBR,
+      // single-entity menu (Convert-to, Spawn-EC, NBR,
       // Delete) stay inline — they're either dynamic per-doc or carry
       // labels that diverge from the registry's defaults.
       const result: MenuItem[] = leadingVerbItems({ kind: 'single-entity', id });
@@ -386,11 +390,9 @@ export function ContextMenu() {
       {
         kind: 'action',
         label: 'New entity here',
-        run: () =>
-          addEntity({
-            type: defaultEntityType(diagramType),
-            startEditing: true,
-          }),
+        run: () => {
+          addEntityAtPoint({ x: menu.x, y: menu.y });
+        },
       },
       {
         // Free-floating review comment pinned at the right-click location.

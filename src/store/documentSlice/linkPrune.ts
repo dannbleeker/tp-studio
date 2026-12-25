@@ -1,4 +1,4 @@
-import type { DocumentId, EntityLink, TPDocument } from '@/domain/types';
+import type { DocumentId, Entity, EntityLink, TPDocument } from '@/domain/types';
 
 type PruneResult = { docs: Record<DocumentId, TPDocument>; changed: TPDocument[] };
 
@@ -88,3 +88,65 @@ export const stripLinksToDoc = (
   docs: Record<DocumentId, TPDocument>,
   deletedDocId: DocumentId
 ): PruneResult => pruneLinks(docs, (l) => l.docId !== deletedDocId);
+
+/** Add the `wanted` links an entity is missing. Same reference when none are. */
+export const withMissingLinks = (entity: Entity, wanted: readonly EntityLink[]): Entity => {
+  const have = entity.links ?? [];
+  const missing = wanted.filter(
+    (w) => !have.some((l) => l.docId === w.docId && l.entityId === w.entityId)
+  );
+  return missing.length === 0 ? entity : { ...entity, links: [...have, ...missing] };
+};
+
+/**
+ * Inverse of {@link stripLinksToDoc} for one doc: re-add the links into
+ * `targetDocId` that `before` carried, leaving everything else in `current` alone.
+ */
+export const restoreLinksToDoc = (
+  current: TPDocument,
+  before: TPDocument,
+  targetDocId: DocumentId
+): TPDocument => {
+  let entities = current.entities;
+  for (const old of Object.values(before.entities)) {
+    const wanted = old.links?.filter((l) => l.docId === targetDocId) ?? [];
+    const live = current.entities[old.id];
+    if (!live || wanted.length === 0) continue;
+    const next = withMissingLinks(live, wanted);
+    if (next !== live) entities = { ...entities, [live.id]: next };
+  }
+  return entities === current.entities ? current : { ...current, entities };
+};
+
+/**
+ * Keep mirrors in the OTHER open docs in step when undo / redo makes linked
+ * entities of one doc appear or vanish. Deleting a linked entity sweeps its
+ * mirrors outside the history entry, so undoing the delete has to put them back,
+ * and redoing it has to sweep them again.
+ */
+export const reconcileMirrorLinks = (
+  docs: Record<DocumentId, TPDocument>,
+  before: TPDocument,
+  after: TPDocument
+): PruneResult => {
+  const vanished = Object.values(before.entities)
+    .filter((e) => e.links?.length && !after.entities[e.id])
+    .map((e) => e.id);
+  const stripped = stripMirrorLinks(docs, after.id, new Set(vanished));
+  let nextDocs = stripped.docs;
+  const changed = new Map(stripped.changed.map((d) => [d.id, d]));
+  for (const entity of Object.values(after.entities)) {
+    if (!entity.links?.length || before.entities[entity.id]) continue;
+    for (const link of entity.links) {
+      const partnerDoc = nextDocs[link.docId];
+      const partner = partnerDoc?.entities[link.entityId];
+      if (!partnerDoc || !partner || partnerDoc.id === after.id) continue;
+      const next = withMissingLinks(partner, [{ docId: after.id, entityId: entity.id }]);
+      if (next === partner) continue;
+      const nextDoc = { ...partnerDoc, entities: { ...partnerDoc.entities, [partner.id]: next } };
+      nextDocs = { ...nextDocs, [nextDoc.id]: nextDoc };
+      changed.set(nextDoc.id, nextDoc);
+    }
+  }
+  return { docs: nextDocs, changed: [...changed.values()] };
+};

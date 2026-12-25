@@ -23,7 +23,6 @@ import {
   FileUp,
   HelpCircle,
   History,
-  Layout,
   Redo,
   Scissors,
   Search,
@@ -54,7 +53,6 @@ export const COMMAND_ICON_BY_ID: Record<string, LucideIcon | undefined> = {
   // View / nav
   'open-search': Search,
   'open-settings': Settings,
-  'reset-layout': Layout,
   // Help
   help: HelpCircle,
   // Export — Session 90 funnels everything through one picker. The

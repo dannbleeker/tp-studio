@@ -3,10 +3,10 @@
  * the NBR "trim this branch" helper. Split out of `edgesSlice.ts`.
  */
 
-import { createEdge, createEntity } from '@/domain/factory';
+import { createEdge, createEntity, defaultEdgeKind } from '@/domain/factory';
 import { hasEdge, pruneAssumptions, pruneComments, pruneSingletonJunctors } from '@/domain/graph';
 import type { Edge, Entity, Patch } from '@/domain/types';
-import { edgePatch, prunedSpread, touch } from '../docMutate';
+import { edgePatch, inHoistedGroup, prunedSpread, touch } from '../docMutate';
 import type { EdgesFactoryDeps } from './shared';
 
 /**
@@ -81,7 +81,7 @@ export function createConnectActions({
       // already treat notes as non-causal (`isNonCausal()`), so the
       // edge's existence has no effect on CLR / state derivation.
       if (hasEdge(doc, sourceId, targetId)) return null;
-      const edge = createEdge({ sourceId, targetId });
+      const edge = createEdge({ sourceId, targetId, kind: defaultEdgeKind(doc.diagramType) });
       applyDocChange((prev) => touch({ ...prev, edges: { ...prev.edges, [edge.id]: edge } }));
       return edge;
     },
@@ -98,16 +98,26 @@ export function createConnectActions({
       // injection (cause) → effect, with NEGATIVE weight: the injection works
       // against the undesirable effect. One applyDocChange = one undo step.
       const edge: Edge = {
-        ...createEdge({ sourceId: injection.id, targetId: effectId }),
+        ...createEdge({
+          sourceId: injection.id,
+          targetId: effectId,
+          kind: defaultEdgeKind(doc.diagramType),
+        }),
         weight: 'negative',
       };
       applyDocChange((prev) =>
-        touch({
-          ...prev,
-          entities: { ...prev.entities, [injection.id]: injection },
-          edges: { ...prev.edges, [edge.id]: edge },
-          nextAnnotationNumber: prev.nextAnnotationNumber + 1,
-        })
+        touch(
+          inHoistedGroup(
+            {
+              ...prev,
+              entities: { ...prev.entities, [injection.id]: injection },
+              edges: { ...prev.edges, [edge.id]: edge },
+              nextAnnotationNumber: prev.nextAnnotationNumber + 1,
+            },
+            get().hoistedGroupId,
+            [injection.id]
+          )
+        )
       );
       get().selectEntity(injection.id);
       return injection;
@@ -184,12 +194,18 @@ export function createConnectActions({
 
       // ONE applyDocChange = ONE undo step for the whole table.
       applyDocChange((prev) =>
-        touch({
-          ...prev,
-          entities: { ...prev.entities, ...newEntities },
-          edges: { ...prev.edges, ...newEdges },
-          nextAnnotationNumber: ann,
-        })
+        touch(
+          inHoistedGroup(
+            {
+              ...prev,
+              entities: { ...prev.entities, ...newEntities },
+              edges: { ...prev.edges, ...newEdges },
+              nextAnnotationNumber: ann,
+            },
+            get().hoistedGroupId,
+            Object.keys(newEntities)
+          )
+        )
       );
       get().selectEntities(createdEntities.map((e) => e.id));
       return createdEntities;
@@ -269,7 +285,9 @@ export function createConnectActions({
       const next: Edge = current.targetId !== targetId ? withoutJunctorGroups(moved) : moved;
 
       applyDocChange((prev) =>
-        prev.edges[edgeId] ? touch({ ...prev, edges: { ...prev.edges, [edgeId]: next } }) : prev
+        prev.edges[edgeId]
+          ? touch({ ...prev, edges: pruneSingletonJunctors({ ...prev.edges, [edgeId]: next }) })
+          : prev
       );
       return next;
     },

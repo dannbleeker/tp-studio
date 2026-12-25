@@ -3,6 +3,7 @@ import { newDocumentId, newEdgeId, newEntityId, newGroupId } from './ids';
 import type {
   DiagramType,
   Edge,
+  EdgeKind,
   Entity,
   EntityId,
   EntityType,
@@ -194,17 +195,31 @@ export const createEntity = (params: {
   };
 };
 
+/**
+ * The logic a new link carries on each diagram type. Goal Trees, Evaporating
+ * Clouds and Prerequisite Trees read "in order to X, Y must hold"; everything
+ * else reads "Y, therefore X". Every path that makes a link has to agree on
+ * this: a link drawn by hand used to be sufficiency everywhere, so each one
+ * drawn on a Goal Tree or a cloud immediately tripped `logic-type-mismatch`.
+ */
+export const defaultEdgeKind = (diagramType: DiagramType): EdgeKind =>
+  diagramType === 'ec' || diagramType === 'goalTree' || diagramType === 'prt'
+    ? 'necessity'
+    : 'sufficiency';
+
 export const createEdge = (params: {
   sourceId: string;
   targetId: string;
   andGroupId?: string;
   orGroupId?: string;
   xorGroupId?: string;
+  /** Omit for sufficiency; pass `defaultEdgeKind(doc.diagramType)` for a new link. */
+  kind?: EdgeKind;
 }): Edge => ({
   id: newEdgeId(),
   sourceId: params.sourceId as EntityId,
   targetId: params.targetId as EntityId,
-  kind: 'sufficiency',
+  kind: params.kind ?? 'sufficiency',
   // Junctor membership fields are mutually exclusive at the call site
   // (an edge belongs to at most one of AND / OR / XOR); spread each one
   // independently so the resulting edge only carries the field the

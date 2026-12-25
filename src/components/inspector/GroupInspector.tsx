@@ -185,7 +185,13 @@ export function GroupInspector({ groupId }: { groupId: string }) {
       )}
 
       <div className="flex flex-col gap-2">
-        <Button variant="softNeutral" onClick={() => toggleCollapsed(groupId)}>
+        <Button
+          variant="softNeutral"
+          onClick={() => {
+            if (!guardWriteOrToast()) return;
+            toggleCollapsed(groupId);
+          }}
+        >
           {group.collapsed ? (
             <>
               <ChevronRight className="h-3.5 w-3.5" />

@@ -24,12 +24,29 @@ export const useSearchDimming = (
   const searchQuery = useDocumentStore((s) => s.searchQuery);
   const searchOptions = useDocumentStore((s) => s.searchOptions);
 
-  const matchedIds = useMemo(() => {
+  const hitIds = useMemo(() => {
     if (!searchOpen || !searchQuery) return null;
     const hits = findMatches(doc, searchQuery, searchOptions);
     if (hits.length === 0) return null;
-    return new Set(hits.map((h) => h.id));
+    // Comments and assumptions aren't drawn on the canvas; what they belong to is.
+    return new Set<string>(
+      hits.map((h) => {
+        const anchor = h.kind === 'comment' ? doc.comments?.[h.id]?.anchor : undefined;
+        if (anchor?.kind === 'entity') return anchor.entityId;
+        if (anchor?.kind === 'edge') return anchor.edgeId;
+        const assumptionId = anchor?.kind === 'assumption' ? anchor.assumptionId : h.id;
+        return doc.assumptions?.[assumptionId]?.edgeId ?? assumptionId;
+      })
+    );
   }, [doc, searchOpen, searchQuery, searchOptions]);
+
+  // With every hit off the canvas (a comment on the document, a card in a
+  // collapsed group) dimming would grey out everything and highlight nothing.
+  const matchedIds = useMemo(() => {
+    if (!hitIds) return null;
+    const drawn = rawNodes.some((n) => hitIds.has(n.id)) || rawEdges.some((e) => hitIds.has(e.id));
+    return drawn ? hitIds : null;
+  }, [hitIds, rawNodes, rawEdges]);
 
   const nodes = useMemo(() => {
     if (!matchedIds) return rawNodes;

@@ -35,6 +35,8 @@ describe('crt-ude-wording: positive (absence phrasing fires)', () => {
     'we dont have a runbook',
     "the team doesn't have a runbook",
     'the team doesnt have a runbook',
+    'we don’t have a runbook',
+    'we haven’t documented the process',
   ];
 
   for (const title of triggers) {

@@ -24,6 +24,8 @@ export const entityExistenceRule = (doc: TPDocument): UntieredWarning[] => {
   const out: UntieredWarning[] = [];
   const entities = Object.values(doc.entities);
   const total = entities.length;
+  // A freeform board without a single link is a list, not a tree with orphans.
+  const expectsLinks = doc.diagramType !== 'freeform' || Object.keys(doc.edges).length > 0;
   for (const e of entities) {
     if (e.title.trim() === '' && e.unspecified !== true) {
       out.push(
@@ -36,7 +38,7 @@ export const entityExistenceRule = (doc: TPDocument): UntieredWarning[] => {
       );
       continue;
     }
-    if (total > DISCONNECTED_GRAPH_FLOOR && !isNonCausal(e)) {
+    if (expectsLinks && total > DISCONNECTED_GRAPH_FLOOR && !isNonCausal(e)) {
       const incoming = incomingEdges(doc, e.id).length;
       const outgoing = outgoingEdges(doc, e.id).length;
       if (incoming + outgoing === 0) {

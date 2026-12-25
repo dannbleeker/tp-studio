@@ -5,6 +5,70 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 225: ten-round bug hunt and security review
+
+Whole app, workflows and scripts, in rounds: hunt, reproduce, fix, add a test, repeat until a round found no
+defect in the code. Ten rounds, about 170 fixes. No change to the file format (`schemaVersion` stays 10).
+
+### Security and robustness
+
+- **A shared or imported file could lock the app for good.** A document id such as `constructor`, or a date
+  outside the calendar (`updatedAt: -1e20`), was accepted, saved, and then crashed every later start. Bad ids
+  are refused; a date that can't be shown reads "unknown date". Class icons with inherited names no longer
+  crash either. Checked by putting hostile values in every field of a rich document in a real browser.
+- Control characters, lone surrogates and other text that breaks XML-based exports are stripped on the way in.
+- CSV cells that start with a formula character survive the round trip; the guard is one shared helper.
+- Mermaid import no longer freezes on a crafted line; Mermaid and DOT labels and ids are escaped,
+  and two ids that clean up to the same name stay two cards (`src/domain/exportIds.ts`).
+- Redacted exports keep only known class fields. Copy image works under the page's own CSP.
+- Workflows: runs that commit back queue instead of racing, and a queued book build starts from the branch tip.
+- `svg2pdf.js` is gone: the diagram in the PDF is an embedded picture, which is what renders correctly.
+
+### Data safety
+
+- **Quick capture, CSV import and whiteboard paste are one undo step.** A long paste used to overrun the
+  100-step history: it could not be undone and it pushed out everything before it.
+- Restoring a snapshot, forgetting a closed tree and duplicating a tab keep cross-tree links honest on both sides.
+- The "saved to file" chip compares versions, so undoing after a save shows unsaved again.
+- An import whose number counter lags behind its cards no longer hands out duplicate `#N` badges.
+- The storage-full message says to export first; it used to advise closing tabs, which is what makes a tree
+  eligible for removal.
+
+### Canvas and editing
+
+- **A click selects the card or arrow under the pointer.** The canvas used to act on the previous one, and
+  arrows could not be selected with the mouse at all.
+- **New links follow the diagram's logic**: necessity on a Goal Tree, Evaporating Cloud and Prerequisite Tree
+  (`defaultEdgeKind`). Each hand-drawn one used to trip the logic-type warning at once. The arrow inspector's
+  **Kind** can now be changed, which is the way out for links drawn earlier.
+- Enter in the command palette always runs the highlighted match for what was typed.
+- Shortcuts, arrow keys, Delete and outside clicks stay out of the way of an open dialog; Escape closes only
+  the top layer; Ctrl+C on highlighted page text copies the text.
+- New entities made while hoisted join the hoisted group, however they are made.
+- "Pinned position" badges, "Reset layout" and the drag-to-pin and Alt+drag-to-splice hints are removed: cards
+  are not draggable, and stored positions are ignored outside the Evaporating Cloud. Splice is on the arrow's
+  right-click menu.
+- Find lights up the card or arrow that a matching comment or assumption belongs to. A junctor circle is not
+  drawn when all its causes are collapsed. "Challenge?" in Reader mode can be clicked on short arrows.
+
+### Dialogs and small screens
+
+- Small dialogs are centred, and no dialog's content runs out of its card on a low or narrow window.
+- The Start page stacks its sidebar on a phone.
+- A long link in a card title wraps instead of running out of the card.
+
+### Exports
+
+- PowerPoint: undistorted diagram, each slide stores only its own part (a 12-card chain went from 3.6 MB to
+  0.3 MB), a long title fits the cover.
+- PDF, workshop sheet, HTML viewer, Evaporating Cloud, OPML and Flying Logic outputs corrected; image exports
+  say so when the canvas is empty.
+
+### Docs
+
+- Guide and USER_GUIDE corrected where they described features that differ from the app (HTML viewer contents,
+  print merge fields, custom classes, dragging).
+
 ## Session 224: semver advisory GHSA-rfgr-cjwv-66j6 cleared
 
 `pnpm audit` reported 3 moderate findings for `semver` (GHSA-rfgr-cjwv-66j6) and now reports none.

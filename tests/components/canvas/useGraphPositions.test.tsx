@@ -2,7 +2,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useGraphPositions } from '@/components/canvas/hooks/useGraphPositions';
 import type { GraphProjection } from '@/components/canvas/hooks/useGraphProjection';
-import { createDocument } from '@/domain/factory';
+import { createDocument, createEntity } from '@/domain/factory';
 import { resetStoreForTest, useDocumentStore } from '@/store';
 
 /**
@@ -217,5 +217,23 @@ describe('useGraphPositions', () => {
 
     // EC is manual — the stored position is read verbatim.
     expect(result.current[someId]).toEqual({ x: 1234, y: 5678 });
+  });
+});
+
+describe('useGraphPositions — grow-to-fit', () => {
+  it('re-runs layout when a title edit changes a card height', () => {
+    useDocumentStore.setState({ growCardsToFitText: true, layoutMode: 'radial' });
+    const base = createDocument('crt');
+    const a = createEntity({ type: 'effect', title: 'a', annotationNumber: 1 });
+    const b = createEntity({ type: 'effect', title: 'b', annotationNumber: 2 });
+    const doc = { ...base, entities: { [a.id]: a, [b.id]: b } };
+    const projection = projectionFor([a.id, b.id]);
+    const { result, rerender } = renderHook((d) => useGraphPositions(d, projection), {
+      initialProps: doc,
+    });
+    const before = result.current;
+    const tall = { ...a, title: 'a much longer title that has to wrap '.repeat(6) };
+    rerender({ ...doc, entities: { ...doc.entities, [a.id]: tall } });
+    expect(result.current).not.toEqual(before);
   });
 });

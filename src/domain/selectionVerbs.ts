@@ -12,7 +12,7 @@
  * the actions whose presence/absence is determined purely by the
  * selection shape, not by deep doc state. Dynamic items that need
  * the full doc to compute (e.g. "Convert to TypeX" enumerated over
- * the doc's `paletteForDoc`, "Pin/Unpin position", "Spawn EC from
+ * the doc's `paletteForDoc`, "Spawn EC from
  * this entity") stay in their consuming components — they require
  * more context than this registry's `state -> Verb[]` model
  * naturally accommodates.

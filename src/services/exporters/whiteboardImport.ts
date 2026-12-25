@@ -21,8 +21,11 @@
  * import. This is a tradeoff documented in the dialog UI: this path
  * gets you the entities; logic comes from the user.
  */
+import { createEntity } from '@/domain/factory';
 import type { EntityType } from '@/domain/types';
 import { useDocumentStore } from '@/store';
+import { currentDoc } from '@/store/selectors';
+import { addBatch } from '../editActiveDoc';
 
 /**
  * Strip leading bullet glyphs and ordered-list markers. Mirrors the
@@ -74,18 +77,14 @@ export const parseWhiteboardPaste = (raw: string): string[] => {
  * Mint one entity per statement, all of the same chosen type. Returns
  * the count for the success toast. Newly-minted entities go into the
  * current selection so the user can immediately type Tab / Cmd+L to
- * arrange them. Each entity carries an `attributes.importedFrom`
- * marker so later validators / reports can flag freshly-imported
- * content that hasn't been wired into the causal graph yet.
+ * arrange them.
  */
 export const applyWhiteboardPaste = (statements: string[], type: EntityType): number => {
   if (statements.length === 0) return 0;
-  const state = useDocumentStore.getState();
-  const ids: string[] = [];
-  for (const title of statements) {
-    const entity = state.addEntity({ type, title });
-    ids.push(entity.id);
-  }
-  state.selectEntities(ids);
-  return ids.length;
+  const first = currentDoc(useDocumentStore.getState()).nextAnnotationNumber;
+  addBatch(
+    statements.map((title, i) => createEntity({ type, title, annotationNumber: first + i })),
+    []
+  );
+  return statements.length;
 };

@@ -21,6 +21,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearLocalStorage,
+  listSavedDocIds,
   loadAllTabsWithStatus,
   loadFromLocalStorage,
   persistActiveDoc,
@@ -278,5 +279,12 @@ describe('Batch 2.2 — store → scheduler → boot reload (smoke)', () => {
     const legacy = loadFromLocalStorage();
     expect(legacy).not.toBeNull();
     expect(Object.values(legacy?.entities ?? {}).some((e) => e.title === 'DualWrite')).toBe(true);
+  });
+});
+
+describe('listSavedDocIds', () => {
+  it('lists a doc whose id contains colons', () => {
+    saveDocToLocalStorage({ ...makeDoc([], []), id: 'urn:doc:1' as DocumentId });
+    expect(listSavedDocIds()).toContain('urn:doc:1');
   });
 });

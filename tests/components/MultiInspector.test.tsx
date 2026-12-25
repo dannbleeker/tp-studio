@@ -526,3 +526,16 @@ describe('MultiInspector — EdgesMulti group error path', () => {
     expect(s.toasts.some((t) => t.kind === 'error')).toBe(true);
   });
 });
+
+describe('MultiInspector bulk edits are one undo step', () => {
+  it.each(['Compact', 'Apply 1'])('one undo reverts "%s" for every entity', (label) => {
+    const ids = seedThreeAndSelectAll();
+    render(<MultiInspector kind="entities" ids={ids} />);
+    const before = useDocumentStore.getState().past.length;
+    const button = screen.getAllByRole('button').find((b) => b.textContent?.startsWith(label))!;
+    act(() => {
+      fireEvent.click(button);
+    });
+    expect(useDocumentStore.getState().past.length).toBe(before + 1);
+  });
+});

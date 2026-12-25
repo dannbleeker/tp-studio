@@ -27,12 +27,14 @@ export type NbrBackbone = {
 
 type Path = { edgeIds: string[]; entityIds: string[] };
 
-// Cache on (entities, edges) references — entity types (injection/UDE) and edge
-// topology/weight both feed the result, so both must invalidate it.
+// Cache on (entities, edges, custom classes) references — entity types
+// (injection/UDE, possibly via a class's `supersetOf`) and edge topology/weight
+// all feed the result, so each must invalidate it.
 const cache = new WeakMap<
   TPDocument['entities'],
-  WeakMap<TPDocument['edges'], NbrBackbone | null>
+  WeakMap<TPDocument['edges'], WeakMap<object, NbrBackbone | null>>
 >();
+const NO_CLASSES = {};
 
 const compute = (doc: TPDocument): NbrBackbone | null => {
   if (doc.diagramType !== 'nbr') return null;
@@ -86,9 +88,15 @@ export const nbrBackbone = (doc: TPDocument): NbrBackbone | null => {
     byEdges = new WeakMap();
     cache.set(doc.entities, byEdges);
   }
-  const hit = byEdges.get(doc.edges);
+  let byClasses = byEdges.get(doc.edges);
+  if (!byClasses) {
+    byClasses = new WeakMap();
+    byEdges.set(doc.edges, byClasses);
+  }
+  const classes = doc.customEntityClasses ?? NO_CLASSES;
+  const hit = byClasses.get(classes);
   if (hit !== undefined) return hit;
   const result = compute(doc);
-  byEdges.set(doc.edges, result);
+  byClasses.set(classes, result);
   return result;
 };

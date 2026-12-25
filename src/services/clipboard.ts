@@ -1,7 +1,9 @@
 import { nanoid } from 'nanoid';
+import { customClassOf } from '@/domain/entityPalettes';
 import { createEdge, createEntity } from '@/domain/factory';
 import { newGroupId } from '@/domain/ids';
-import type { Edge, Entity, Group, GroupId, TPDocument } from '@/domain/types';
+import type { CustomEntityClass, Edge, Entity, Group, GroupId, TPDocument } from '@/domain/types';
+import { editActiveDoc } from '@/services/editActiveDoc';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -9,6 +11,9 @@ type ClipboardPayload = {
   entities: Entity[];
   /** Edges whose BOTH endpoints are in `entities`. */
   edges: Edge[];
+  /** Definitions of the custom classes `entities` use, so a paste into another
+   *  tab doesn't leave them as unknown types. */
+  customEntityClasses: Record<string, CustomEntityClass>;
 };
 
 let buffer: ClipboardPayload | null = null;
@@ -43,7 +48,12 @@ const payloadFromSelection = (): ClipboardPayload | null => {
   const edges = Object.values(doc.edges).filter(
     (e) => idSet.has(e.sourceId) && idSet.has(e.targetId)
   );
-  return { entities, edges };
+  const customEntityClasses: Record<string, CustomEntityClass> = {};
+  for (const { type } of entities) {
+    const def = customClassOf(doc.customEntityClasses, type);
+    if (def) customEntityClasses[type] = def;
+  }
+  return { entities, edges, customEntityClasses };
 };
 
 /**
@@ -165,7 +175,7 @@ const cloneIntoDoc = (payload: ClipboardPayload, offset: number): PasteResult =>
     newEdges.push(next);
   }
 
-  // Splice into the doc via setDocument (one history step, persistence flush).
+  // Splice into the doc as one history step.
   const nextDoc = {
     ...doc,
     entities: {
@@ -176,10 +186,22 @@ const cloneIntoDoc = (payload: ClipboardPayload, offset: number): PasteResult =>
       ...doc.edges,
       ...Object.fromEntries(newEdges.map((e) => [e.id, e])),
     },
+    // Same rule as `mergeDocIntoActive`: bring the definitions along, and the
+    // target doc's own definitions win.
+    ...(Object.keys(payload.customEntityClasses).length > 0
+      ? {
+          customEntityClasses: {
+            ...payload.customEntityClasses,
+            ...(doc.customEntityClasses ?? {}),
+          },
+        }
+      : {}),
     nextAnnotationNumber: startAnnotation + newEntities.length,
     updatedAt: Date.now(),
   };
-  state.setDocument(nextDoc);
+  editActiveDoc(() => nextDoc);
+  // The copies are in no group, so a hoist would hide what was just added.
+  if (state.hoistedGroupId !== null) state.unhoist();
   state.selectEntities(newEntities.map((e) => e.id));
   return { ok: true, entities: newEntities.length, edges: newEdges.length };
 };
@@ -366,7 +388,9 @@ export const mergeDocIntoActive = (source: TPDocument): { entities: number; edge
     nextAnnotationNumber: startAnnotation + newEntities.length,
     updatedAt: Date.now(),
   };
-  state.setDocument(nextDoc);
+  editActiveDoc(() => nextDoc);
+  // The copies are in no group, so a hoist would hide what was just added.
+  if (state.hoistedGroupId !== null) state.unhoist();
   state.selectEntities(newEntities.map((e) => e.id));
   return { entities: newEntities.length, edges: newEdges.length };
 };

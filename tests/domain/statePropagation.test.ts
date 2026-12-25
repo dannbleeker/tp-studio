@@ -777,3 +777,39 @@ describe('propagateStates — Phase 1C speculative overrides', () => {
     expect(propagateStates(doc, { [b.id]: 'false' })[tgt.id]).toBe('false');
   });
 });
+
+describe('propagateStates — untagged loops', () => {
+  it.each([
+    ['a,b,t', [0, 1, 2]],
+    ['b,a,t', [1, 0, 2]],
+    ['t,b,a', [2, 1, 0]],
+  ])('gives the same answer for entity order %s', (_name, order) => {
+    resetIds();
+    const a = makeEntity({ title: 'a' });
+    const b = makeEntity({ title: 'b' });
+    const t = makeEntity({ title: 't', state: 'true' });
+    const all = [a, b, t];
+    const doc = makeDoc(
+      order.map((i) => all[i] ?? a),
+      [makeEdge(a.id, b.id), makeEdge(b.id, a.id), makeEdge(t.id, a.id)]
+    );
+    const out = propagateStates(doc);
+    expect([out[a.id], out[b.id]]).toEqual(['true', 'true']);
+  });
+
+  it('terminates on an inverting loop fed from outside', () => {
+    resetIds();
+    const a = makeEntity({ title: 'a' });
+    const b = makeEntity({ title: 'b' });
+    const t = makeEntity({ title: 't', state: 'true' });
+    const doc = makeDoc(
+      [a, b, t],
+      [
+        makeEdge(t.id, a.id, { andGroupId: 'g' }),
+        makeEdge(b.id, a.id, { andGroupId: 'g', weight: 'negative' }),
+        makeEdge(a.id, b.id),
+      ]
+    );
+    expect(Object.keys(propagateStates(doc))).toHaveLength(3);
+  });
+});

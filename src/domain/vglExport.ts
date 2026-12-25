@@ -1,4 +1,5 @@
 import { resolveEntityTypeMeta } from './entityTypeMeta';
+import { nodeNamer } from './exportIds';
 import { structuralEntities } from './graph';
 import type { TPDocument } from './types';
 
@@ -56,9 +57,6 @@ import type { TPDocument } from './types';
 const q = (s: string): string =>
   `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n')}"`;
 
-/** Sanitize an id for use as a VGL token. */
-const tid = (id: string): string => `e_${id.replace(/[^a-zA-Z0-9_]/g, '_')}`;
-
 export const exportToVgl = (doc: TPDocument): string => {
   const out: string[] = [];
   const direction = doc.layoutConfig?.direction ?? 'BT';
@@ -68,6 +66,10 @@ export const exportToVgl = (doc: TPDocument): string => {
   // Entities: sort by annotation number so the output is deterministic and
   // reads in author-order (rather than insertion-order from the Map).
   const entities = structuralEntities(doc).sort((a, b) => a.annotationNumber - b.annotationNumber);
+  const tid = nodeNamer(
+    'e_',
+    entities.map((e) => e.id)
+  );
 
   for (const e of entities) {
     const className = resolveEntityTypeMeta(e.type, doc.customEntityClasses).label;

@@ -125,7 +125,8 @@ export function DiceGameDialog() {
           </span>
           {game.round > 0 && (
             <span className={deficit > 0 ? 'text-rose-600 dark:text-rose-400' : ''}>
-              Behind by <strong>{deficit.toFixed(1)}</strong>
+              {deficit < 0 ? 'Ahead by' : 'Behind by'}{' '}
+              <strong>{Math.abs(deficit).toFixed(1)}</strong>
             </span>
           )}
           <span>

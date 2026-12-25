@@ -1,3 +1,4 @@
+import { isOfBuiltin } from './entityPalettes';
 import { newDocumentId, newEntityId } from './ids';
 import type { Entity, TPDocument } from './types';
 
@@ -16,7 +17,9 @@ import type { Entity, TPDocument } from './types';
 export const spawnCRTFromGoalTree = (sourceDoc: TPDocument): TPDocument => {
   const t = Date.now();
   const standards = Object.values(sourceDoc.entities).filter(
-    (e) => e.type === 'criticalSuccessFactor' || e.type === 'necessaryCondition'
+    (e) =>
+      isOfBuiltin(e.type, 'criticalSuccessFactor', sourceDoc.customEntityClasses) ||
+      isOfBuiltin(e.type, 'necessaryCondition', sourceDoc.customEntityClasses)
   );
 
   let ann = 0;

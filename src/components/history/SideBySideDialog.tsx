@@ -45,23 +45,22 @@ export function SideBySideDialog() {
     [rev, liveDoc]
   );
 
-  // Sync native <dialog> open state with the store cursor. `showModal()`
-  // gives us Esc handling and focus trap for free, removing the manual
-  // keydown listener we used to maintain. The feature check (`typeof
-  // showModal === 'function'`) is for jsdom and older browsers where
-  // `<dialog>` exists but `showModal` isn't implemented — the rendered
-  // `<dialog open>` attribute is the fallback so the panel is still
-  // visible in those environments.
+  const visible = Boolean(sideBySideRevisionId && rev && diff);
+
+  // `showModal()` gives us Esc handling, the focus trap and an inert page behind.
+  // It must open the dialog itself: on an element that already has the `open`
+  // attribute it is refused, and the page behind stays reachable. jsdom and older
+  // browsers lack it, hence the plain `open` (mirrors LargeDialog).
   useEffect(() => {
     const el = dialogRef.current;
-    if (!el) return;
-    const supportsModal = typeof el.showModal === 'function';
-    if (sideBySideRevisionId && rev && diff) {
-      if (supportsModal && !el.open) el.showModal();
-    } else {
-      if (supportsModal && el.open) el.close();
+    if (!visible || !el) return;
+    if (typeof el.showModal !== 'function') {
+      el.open = true;
+      return;
     }
-  }, [sideBySideRevisionId, rev, diff]);
+    el.showModal();
+    return () => el.close();
+  }, [visible]);
 
   if (!sideBySideRevisionId || !rev || !diff) return null;
 
@@ -83,10 +82,6 @@ export function SideBySideDialog() {
       onClick={(e) => {
         if (e.target === e.currentTarget) closeSideBySide();
       }}
-      // The `open` attribute is the fallback for environments where
-      // `showModal()` isn't available (jsdom, very old browsers); the
-      // useEffect above prefers `showModal()` when supported.
-      open
       className="fixed inset-0 z-50 m-0 flex h-screen max-h-screen w-screen max-w-none flex-col bg-black/40 p-0 backdrop-blur-xs"
     >
       <div className="flex flex-1 flex-col bg-white shadow-2xl dark:bg-neutral-950">

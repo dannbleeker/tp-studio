@@ -37,7 +37,11 @@ const stripPrefix = (raw: string): string => {
   // parser.
   s = s.replace(/^([-*•>]|[0-9]+[.)])(?:\s+|$)/, '');
   // Single emoji + space — Emoji_Presentation rough range.
-  s = s.replace(/^(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}])\s+/u, '');
+  // 2B00–2BFF holds ⭐; U+FE0F is the emoji-presentation selector ("⚠️").
+  s = s.replace(
+    /^(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F000}-\u{1F2FF}])\uFE0F?\s+/u,
+    ''
+  );
   return s.trim();
 };
 

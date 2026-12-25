@@ -30,9 +30,9 @@
  */
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { marked } from 'marked';
+import { renderDocMarkdown } from './lib/docsMarkdown.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(HERE, '..');
@@ -142,7 +142,7 @@ const STYLES = `
   }
 `;
 
-function renderPage({ title, h1, bodyHtml }) {
+function renderPage({ title, h1, bodyHtml, sourceName }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -161,7 +161,7 @@ function renderPage({ title, h1, bodyHtml }) {
     ${bodyHtml}
     <footer>
       Rendered from the canonical Markdown in the TP Studio repo.
-      For the source, open <code>${h1.toLowerCase().replace(/[^a-z]/g, '-')}.md</code> in the repository.
+      For the source, open <code>${sourceName}</code> in the repository.
     </footer>
   </main>
 </body>
@@ -178,8 +178,8 @@ function buildHtmlPage({ source, output, title, h1 }) {
   // wrapper template already emits one, and a double H1 would hurt
   // both visuals and screen-reader navigation.
   const stripped = md.replace(/^# .+?\n+/, '');
-  const bodyHtml = marked.parse(stripped, { mangle: false, headerIds: true });
-  const html = renderPage({ title, h1, bodyHtml });
+  const bodyHtml = renderDocMarkdown(stripped);
+  const html = renderPage({ title, h1, bodyHtml, sourceName: basename(source) });
   writeFileSync(output, html, 'utf8');
 }
 

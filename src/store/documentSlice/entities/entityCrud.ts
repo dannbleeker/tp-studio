@@ -12,6 +12,7 @@
  * 600-line file.
  */
 
+import { customClassOf } from '@/domain/entityPalettes';
 import { createEntity } from '@/domain/factory';
 import {
   pruneAssumptions,
@@ -20,15 +21,33 @@ import {
   removeEntityFromEdges,
 } from '@/domain/graph';
 import { saveDocToLocalStorage } from '@/domain/persistence';
-import type { DocumentId, Entity, EntityState, EntityType, Patch } from '@/domain/types';
+import type {
+  DocumentId,
+  Entity,
+  EntityState,
+  EntityType,
+  Patch,
+  TPDocument,
+} from '@/domain/types';
 import { currentDoc } from '../../selectors';
-import { entityPatch, prunedSpread, scrubFromGroups, touch } from '../docMutate';
+import { entityPatch, inHoistedGroup, prunedSpread, scrubFromGroups, touch } from '../docMutate';
 import { stripMirrorLinks } from '../linkPrune';
 import type { EntityFactoryDeps } from './shared';
 
 export type EntityCrudActions = {
-  addEntity: (params: { type: EntityType; title?: string; startEditing?: boolean }) => Entity;
+  /** `position` places the entity on a manual-layout canvas as part of the same
+   *  undo step. */
+  addEntity: (params: {
+    type: EntityType;
+    title?: string;
+    startEditing?: boolean;
+    position?: { x: number; y: number };
+  }) => Entity;
   updateEntity: (id: string, patch: Patch<Omit<Entity, 'id' | 'createdAt'>>) => void;
+  /** Bulk form of `updateEntity`: many patches, ONE history step. */
+  updateEntities: (
+    entries: { id: string; patch: Patch<Omit<Entity, 'id' | 'createdAt'>> }[]
+  ) => void;
   deleteEntity: (id: string) => void;
   toggleEntityCollapsed: (id: string) => void;
   setEntityPosition: (id: string, position: { x: number; y: number } | null) => void;
@@ -40,7 +59,12 @@ export type EntityCrudActions = {
    *  operations can't accidentally pass an EntityId / GroupId here.
    *  Call sites already pass `state.sourceDoc.id`, which is
    *  `TPDocument.id: DocumentId`. */
-  addImportedEntity: (params: { sourceDocId: DocumentId; sourceEntity: Entity }) => Entity | null;
+  addImportedEntity: (params: {
+    sourceDocId: DocumentId;
+    sourceEntity: Entity;
+    /** The source document's classes, so a custom-typed entity keeps its type. */
+    sourceClasses?: TPDocument['customEntityClasses'] | undefined;
+  }) => Entity | null;
   /** Phase 1C — write a batch of entity `state` values in ONE history
    *  step. Used by `commitSpeculation` so reverting a committed what-if
    *  is a single undo, not one-per-entity. A `state` of `undefined`
@@ -68,15 +92,24 @@ export function createEntityCrudActions({
   };
 
   return {
-    addEntity: ({ type, title, startEditing }) => {
+    addEntity: ({ type, title, startEditing, position }) => {
       const annotationNumber = currentDoc(get()).nextAnnotationNumber;
-      const entity = createEntity({ type, title, annotationNumber });
+      const entity: Entity = {
+        ...createEntity({ type, title, annotationNumber }),
+        ...(position ? { position } : {}),
+      };
       applyDocChange((prev) =>
-        touch({
-          ...prev,
-          entities: { ...prev.entities, [entity.id]: entity },
-          nextAnnotationNumber: annotationNumber + 1,
-        })
+        touch(
+          inHoistedGroup(
+            {
+              ...prev,
+              entities: { ...prev.entities, [entity.id]: entity },
+              nextAnnotationNumber: annotationNumber + 1,
+            },
+            get().hoistedGroupId,
+            [entity.id]
+          )
+        )
       );
       set({
         selection: { kind: 'entities', ids: [entity.id] },
@@ -92,7 +125,14 @@ export function createEntityCrudActions({
       });
     },
 
-    addImportedEntity: ({ sourceDocId, sourceEntity }) => {
+    updateEntities: (entries) => {
+      if (entries.length === 0) return;
+      applyDocChange((prev) =>
+        entries.reduce((doc, { id, patch }) => entityPatch(doc, id, patch), prev)
+      );
+    },
+
+    addImportedEntity: ({ sourceDocId, sourceEntity, sourceClasses }) => {
       // Session 135 / spec major gap #3 Phase 1B — mint an entity in the
       // current doc that points back to its origin. Copies type +
       // title + description so the new entity reads sensibly; the
@@ -115,12 +155,24 @@ export function createEntityCrudActions({
           importedAt: new Date().toISOString(),
         },
       };
+      const { type } = sourceEntity;
+      const sourceClass = customClassOf(sourceClasses, type);
       applyDocChange((prev) =>
-        touch({
-          ...prev,
-          entities: { ...prev.entities, [entity.id]: entity },
-          nextAnnotationNumber: annotationNumber + 1,
-        })
+        touch(
+          inHoistedGroup(
+            {
+              ...prev,
+              // This document's own definition wins, as in a paste.
+              ...(sourceClass
+                ? { customEntityClasses: { [type]: sourceClass, ...prev.customEntityClasses } }
+                : {}),
+              entities: { ...prev.entities, [entity.id]: entity },
+              nextAnnotationNumber: annotationNumber + 1,
+            },
+            get().hoistedGroupId,
+            [entity.id]
+          )
+        )
       );
       set({
         selection: { kind: 'entities', ids: [entity.id] },
@@ -201,10 +253,13 @@ export function createEntityCrudActions({
       return cleared;
     },
 
-    // Swap two entities' content (title, type, description, annotationNumber,
-    // createdAt) while keeping their `id`s pinned in place. Edges stay
-    // attached to the same ids, so the entity in slot A now reads as B's
-    // payload but holds A's connections — and vice versa.
+    // Swap two entities' content (title, type, description, annotationNumber…)
+    // while keeping their `id`s pinned in place. Edges stay attached to the same
+    // ids, so the entity in slot A now reads as B's payload but holds A's
+    // connections, and vice versa. Everything bound to the PLACE stays with the
+    // id too: moving `position` / `ecSlot` along with the text would leave the
+    // cards visually unmoved while the arrows rewired, and the mirrors of `links`
+    // in other documents name the id.
     swapEntities: (aId, bId) => {
       if (aId === bId) return;
       applyDocChange((prev) => {
@@ -212,21 +267,32 @@ export function createEntityCrudActions({
         const b = prev.entities[bId];
         if (!a || !b) return prev;
         const now = Date.now();
-        const nextA: Entity = {
-          ...b,
-          id: a.id,
-          createdAt: a.createdAt,
-          updatedAt: now,
-        };
-        const nextB: Entity = {
-          ...a,
-          id: b.id,
-          createdAt: b.createdAt,
-          updatedAt: now,
+        const contentInPlaceOf = (content: Entity, place: Entity): Entity => {
+          const {
+            position: _position,
+            ecSlot: _ecSlot,
+            links: _links,
+            collapsed: _collapsed,
+            ...payload
+          } = content;
+          return {
+            ...payload,
+            ...(place.position ? { position: place.position } : {}),
+            ...(place.ecSlot ? { ecSlot: place.ecSlot } : {}),
+            ...(place.links ? { links: place.links } : {}),
+            ...(place.collapsed ? { collapsed: place.collapsed } : {}),
+            id: place.id,
+            createdAt: place.createdAt,
+            updatedAt: now,
+          };
         };
         return touch({
           ...prev,
-          entities: { ...prev.entities, [aId]: nextA, [bId]: nextB },
+          entities: {
+            ...prev.entities,
+            [aId]: contentInPlaceOf(b, a),
+            [bId]: contentInPlaceOf(a, b),
+          },
         });
       });
     },

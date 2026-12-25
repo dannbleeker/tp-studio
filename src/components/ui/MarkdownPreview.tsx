@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { navigateToEntity, resolveEntityRef } from '@/services/entityRefs';
+import { resolveEntityRef } from '@/services/entityRefs';
+import { jumpToEntity } from '@/services/jumpToEntity';
 import { renderMarkdown } from '@/services/markdown';
 
 /**
  * Render a markdown source string as styled, sanitized HTML. Internal entity
  * references rendered with `data-entity-ref` are intercepted on click and
- * resolved to a selection via `navigateToEntity` (FL-AN5).
+ * resolved to a selection via `jumpToEntity` (FL-AN5).
  */
 export function MarkdownPreview({ source }: { source: string }) {
   const html = useMemo(() => renderMarkdown(source), [source]);
@@ -24,7 +25,7 @@ export function MarkdownPreview({ source }: { source: string }) {
     const ref = el.getAttribute('data-entity-ref');
     if (!ref) return false;
     const id = resolveEntityRef(ref);
-    if (id) navigateToEntity(id);
+    if (id) jumpToEntity(id);
     return true;
   };
   // Prose container hosting sanitized markdown. The click/keydown handlers

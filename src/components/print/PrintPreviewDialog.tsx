@@ -1,12 +1,13 @@
 import clsx from 'clsx';
 import { AlertTriangle, FileDown, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { DIAGRAM_TYPE_LABEL } from '@/domain/entityTypeMeta';
 import { structuralEntities } from '@/domain/graph';
 import { buildReasoningSentences } from '@/domain/reasoningExport';
 import type { TPDocument } from '@/domain/types';
 import { getCanvasNodes } from '@/services/canvasRef';
 import { exportToVectorPdf } from '@/services/exporters/pdfExport';
-import { hasNonLatin1 } from '@/services/exporters/pdfShared';
+import { hasUnprintablePdfChars } from '@/services/exporters/pdfShared';
 import { log } from '@/services/logger';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
@@ -79,11 +80,15 @@ const resolveMergeFields = (template: string, doc: TPDocument): string => {
   // they worked, so a user typing them saw the literal placeholder
   // vanish without explanation. The help-text row also no longer
   // lists them.
-  return template
-    .replace(/\{title\}/g, doc.title || 'Untitled')
-    .replace(/\{date\}/g, date)
-    .replace(/\{author\}/g, doc.author ?? '')
-    .replace(/\{diagramType\}/g, doc.diagramType);
+  // One pass with a function replacer: a title or author containing `$&`/`$$`
+  // is not read as a replacement pattern, nor re-expanded as a merge field.
+  const fields: Record<string, string> = {
+    '{title}': doc.title || 'Untitled',
+    '{date}': date,
+    '{author}': doc.author ?? '',
+    '{diagramType}': DIAGRAM_TYPE_LABEL[doc.diagramType],
+  };
+  return template.replace(/\{(?:title|date|author|diagramType)\}/g, (m) => fields[m] ?? m);
 };
 
 type SegOption = { value: string; label: string };
@@ -191,8 +196,8 @@ export function PrintPreviewDialog() {
     close();
   };
 
-  // Session 80 / brief §8.1 + §8.6 + §8.8 — true vector PDF download.
-  // Captures the live canvas as SVG, hands it to jspdf + svg2pdf, and
+  // Session 80 / brief §8.1 + §8.6 + §8.8 — direct PDF download.
+  // Snapshots the live canvas as a PNG, lays it out with jspdf, and
   // triggers a file download. Multi-page when the diagram exceeds one
   // page-height; appendix appended afterward when the toggle is on.
   const handleVectorPdf = async (): Promise<void> => {
@@ -201,17 +206,21 @@ export function PrintPreviewDialog() {
     let succeeded = false;
     try {
       const nodes = getCanvasNodes();
-      // For "selection only", filter nodes to those whose id is in the
-      // current selection — same semantics as the print-selection-only
-      // body class but applied to the PDF source instead of CSS.
-      const filtered =
-        selectionOnly && hasSelection && selection.kind === 'entities'
-          ? nodes.filter((n) => (selection.ids as string[]).includes(n.id))
-          : nodes;
+      // "Selection only": the capture drops everything else. The node list only
+      // sets the bounds, so a selected edge contributes its two endpoints.
+      const selectedIds =
+        selectionOnly && hasSelection ? new Set<string>(selection.ids) : undefined;
+      const boundIds = new Set(selectedIds);
+      for (const id of selectedIds ?? []) {
+        const edge = doc.edges[id];
+        if (edge) boundIds.add(edge.sourceId).add(edge.targetId);
+      }
+      const filtered = selectedIds ? nodes.filter((n) => boundIds.has(n.id)) : nodes;
       const ok = await exportToVectorPdf(doc, filtered, {
         pageSize: printLayout.paper,
         orientation: printLayout.orientation,
         mode,
+        ...(selectedIds && { selectedIds }),
         includeAppendix,
         includeReasoning,
         includeLegend: printLayout.showLegend,
@@ -222,7 +231,7 @@ export function PrintPreviewDialog() {
         showToast('info', 'Nothing to export — add some entities first.');
         return;
       }
-      showToast('success', 'Vector PDF saved.');
+      showToast('success', 'PDF saved.');
       succeeded = true;
     } catch (err) {
       log.error('vector-pdf-export-failed', err);
@@ -241,12 +250,12 @@ export function PrintPreviewDialog() {
   const annotationCount = structuralEntities(doc).filter((e) => e.description).length;
   const reasoningCount = buildReasoningSentences(doc).length;
 
-  // Session 193 — the vector PDF renders through jsPDF's built-in Latin-1
+  // Session 193 — the PDF's text renders through jsPDF's built-in Latin-1
   // fonts, so scan the text that lands in it (entity titles + descriptions,
   // plus the resolved header/footer) and warn when any character falls
   // outside that range. Browser print uses system fonts, so this caution is
   // scoped to the "Save as PDF" path only.
-  const pdfHasNonLatin1 = hasNonLatin1(
+  const pdfHasUnprintable = hasUnprintablePdfChars(
     [
       ...structuralEntities(doc).flatMap((e) => [e.title, e.description ?? '']),
       resolveMergeFields(headerTemplate, doc),
@@ -265,7 +274,7 @@ export function PrintPreviewDialog() {
       <div className="flex flex-col gap-3">
         <fieldset className="flex flex-col gap-2 text-sm">
           <legend className={EYEBROW}>Mode</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(['standard', 'workshop', 'inksaving'] satisfies PrintMode[]).map((m) => (
               <button
                 key={m}
@@ -294,7 +303,7 @@ export function PrintPreviewDialog() {
 
         <fieldset className="flex flex-col gap-2 text-sm">
           <legend className={EYEBROW}>Page setup</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <Segmented
               label="Size"
               value={printLayout.paper}
@@ -316,8 +325,8 @@ export function PrintPreviewDialog() {
           </div>
           <p className="text-[11px] text-neutral-500 italic dark:text-neutral-400">
             {printLayout.scale === 'fit-width'
-              ? 'Browser print (Ctrl+P) scales to the page width and flows across pages — nodes may split at page edges. Size + orientation also apply to the vector PDF.'
-              : 'Browser print (Ctrl+P) fits the whole diagram on one page. Size + orientation also apply to the vector PDF.'}
+              ? 'Browser print (Ctrl+P) scales to the page width and flows across pages — nodes may split at page edges. Size + orientation also apply to Save as PDF.'
+              : 'Browser print (Ctrl+P) fits the whole diagram on one page. Size + orientation also apply to Save as PDF.'}
           </p>
         </fieldset>
 
@@ -332,7 +341,7 @@ export function PrintPreviewDialog() {
             Include <b>how-to-read legend</b>{' '}
             <span className="text-neutral-500 dark:text-neutral-400">
               — a one-line reading rule for this diagram type, printed under the title (applied to
-              the vector PDF and a bare Ctrl/Cmd+P too).
+              Save as PDF and a bare Ctrl/Cmd+P too).
             </span>
           </span>
         </label>
@@ -425,13 +434,14 @@ export function PrintPreviewDialog() {
         </label>
       </div>
 
-      {pdfHasNonLatin1 && (
+      {pdfHasUnprintable && (
         <p className="mt-3 flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
           <span>
             This diagram contains characters outside the Latin-1 range (e.g. a non-Latin script).{' '}
-            <b>Save as PDF</b> uses built-in fonts that can't render them, so they may print blank
-            or garbled. For full Unicode, use <b>Open print dialog</b> and pick "Save as PDF" there.
+            <b>Save as PDF</b> uses built-in fonts that can't render them, so they lose their
+            accents or print as "?". For full Unicode, use <b>Open print dialog</b> and pick "Save
+            as PDF" there.
           </span>
         </p>
       )}
@@ -448,7 +458,7 @@ export function PrintPreviewDialog() {
           variant="primary"
           onClick={handleVectorPdf}
           disabled={pdfBusy}
-          aria-label="Save as vector PDF"
+          aria-label="Save as PDF"
         >
           <FileDown className="h-3.5 w-3.5" />
           {pdfBusy ? 'Saving…' : 'Save as PDF'}

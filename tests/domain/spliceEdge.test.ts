@@ -78,10 +78,8 @@ describe('store.spliceEdge', () => {
     const newEntity = useDocumentStore.getState().spliceEdge(e1.id);
     expect(newEntity).not.toBeNull();
     const doc = docState();
-    // The remaining b→c edge keeps its andGroupId (the group's other member
-    // is still around — group reduction to 1 member is structurally allowed
-    // and the user can re-AND with the new splice path if they want).
-    expect(doc.edges[e2.id]?.andGroupId).toBeTruthy();
+    // b→c is the group's only remaining member, so it reads as a plain edge.
+    expect(doc.edges[e2.id]?.andGroupId).toBeUndefined();
     // The two new edges (a→new, new→c) carry NO andGroupId.
     const newEdges = Object.values(doc.edges).filter((e) => e.id !== e2.id);
     for (const ne of newEdges) {

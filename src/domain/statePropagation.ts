@@ -44,9 +44,9 @@
  * three OR-inputs (one from the AND-group's AND-reduce, two from the
  * standalone edges).
  *
- * Cycle handling: entities currently in the recursion stack contribute
- * `'unknown'` so propagation terminates instead of looping. Honest
- * acyclic graphs aren't affected.
+ * Cycle handling: each untagged loop (strongly connected component) starts
+ * at `'unknown'` and is iterated to a bounded fixpoint, so it terminates and
+ * the result is independent of entity order. Acyclic graphs aren't affected.
  *
  * **Manual override is NOT applied to the returned values.** The
  * caller has `entity.state` already, and is the only one who knows
@@ -54,6 +54,7 @@
  * both side-by-side. `effectiveState()` is the canonical merge helper.
  */
 
+import { isNonCausal } from './graph';
 import type { Edge, EdgeWeight, Entity, EntityId, EntityState, TPDocument } from './types';
 
 /**
@@ -206,8 +207,10 @@ export function propagateStates(
   // reference so repeated invocations within a doc state are O(1).
   const incoming = incomingIndex(doc.edges);
 
+  const noteIds = new Set<string>();
+  for (const e of Object.values(entities)) if (isNonCausal(e)) noteIds.add(e.id);
+
   const derived: Record<EntityId, EntityState> = {};
-  const inProgress = new Set<string>();
 
   function effective(id: string): EntityState {
     // Phase 1C — a speculative override outranks everything: it's the
@@ -215,25 +218,23 @@ export function propagateStates(
     // place of the entity's manual or propagated value.
     const ov = overrides?.[id];
     if (ov) return ov;
-    const ent = entities[id];
+    const ent = Object.hasOwn(entities, id) ? entities[id] : undefined;
     if (!ent) return 'unknown';
     // Manual override wins when reading the source's contribution to
     // a downstream entity — propagation respects authored claims.
     if (ent.state) return ent.state;
-    if (id in derived) return derived[id as EntityId] ?? 'unknown';
-    if (inProgress.has(id)) return 'unknown'; // cycle short-circuit
-    return computeDerived(id);
+    return derived[id as EntityId] ?? 'unknown';
   }
 
-  function computeDerived(id: string): EntityState {
-    if (id in derived) return derived[id as EntityId] ?? 'unknown';
-    inProgress.add(id);
-    const inputs = incoming.get(id) ?? [];
-    if (inputs.length === 0) {
-      derived[id as EntityId] = 'unknown';
-      inProgress.delete(id);
-      return 'unknown';
-    }
+  /** One evaluation of a node from the current values of its sources. */
+  function evaluate(id: string): EntityState {
+    // A note's edge is a dotted "see also", not a cause (cf. `causalView`).
+    // Filtered here, not in the index: that is cached per edges map, and
+    // converting a card to a note doesn't change the edges.
+    const inputs = noteIds.has(id)
+      ? []
+      : (incoming.get(id) ?? []).filter((ed) => !noteIds.has(ed.sourceId));
+    if (inputs.length === 0) return 'unknown';
 
     // Group by junctor: AND / OR / XOR groups become one OR-input
     // each. Edges with no junctor are individual OR-inputs.
@@ -283,14 +284,76 @@ export function propagateStates(
       if (c !== null) orInputs.push(c);
     }
 
-    const result = orInputs.length === 0 ? 'unknown' : reduceOr(orInputs);
-    derived[id as EntityId] = result;
-    inProgress.delete(id);
-    return result;
+    return orInputs.length === 0 ? 'unknown' : reduceOr(orInputs);
   }
 
+  /** Sources whose derived value `id` reads (authored values are constants). */
+  const dependencies = (id: string): string[] =>
+    (incoming.get(id) ?? [])
+      .map((e) => e.sourceId as string)
+      .filter((src) => Object.hasOwn(entities, src) && !entities[src]?.state && !overrides?.[src]);
+
+  /**
+   * Settle one strongly connected component, everything upstream being final.
+   * A loop is iterated from all-'unknown' in synchronous rounds, so the answer
+   * does not depend on the order of the entity keys. 'disputed' / XOR inside a
+   * loop can oscillate, hence the bound; what still moves then is 'unknown'.
+   */
+  const settle = (component: string[]): void => {
+    const members = new Set(component);
+    for (const id of component) derived[id as EntityId] = 'unknown';
+    let dirty: Iterable<string> = component;
+    for (let round = 0; round <= 2 * component.length + 1; round++) {
+      const changed: [string, EntityState][] = [];
+      for (const id of dirty) {
+        const next = evaluate(id);
+        if (next !== derived[id as EntityId]) changed.push([id, next]);
+      }
+      if (changed.length === 0) break;
+      const downstream = new Set<string>();
+      for (const [id, value] of changed) {
+        derived[id as EntityId] = value;
+        for (const t of dependents.get(id) ?? []) if (members.has(t)) downstream.add(t);
+      }
+      dirty = downstream;
+    }
+    for (const id of [...dirty].filter((d) => evaluate(d) !== derived[d as EntityId])) {
+      derived[id as EntityId] = 'unknown';
+    }
+  };
+
+  const dependents = new Map<string, string[]>();
   for (const id of Object.keys(entities)) {
-    computeDerived(id);
+    for (const src of dependencies(id)) {
+      const list = dependents.get(src) ?? [];
+      list.push(id);
+      dependents.set(src, list);
+    }
+  }
+
+  // Tarjan's SCC over the dependency edges: it emits each component only after
+  // everything it reads, so acyclic graphs cost one evaluation per node.
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const visit = (id: string): void => {
+    const own = index.size;
+    index.set(id, own);
+    low.set(id, own);
+    stack.push(id);
+    onStack.add(id);
+    for (const src of dependencies(id)) {
+      if (!index.has(src)) visit(src);
+      if (onStack.has(src)) low.set(id, Math.min(low.get(id) ?? own, low.get(src) ?? own));
+    }
+    if (low.get(id) !== own) return;
+    const component = stack.splice(stack.lastIndexOf(id));
+    for (const member of component) onStack.delete(member);
+    settle(component);
+  };
+  for (const id of Object.keys(entities)) {
+    if (!index.has(id)) visit(id);
   }
 
   // Memoize the non-speculative result against the (edges, entities)

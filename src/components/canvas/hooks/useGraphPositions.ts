@@ -11,6 +11,7 @@ import { useDocumentStore } from '@/store';
 import {
   COLLAPSED_HEIGHT,
   COLLAPSED_WIDTH,
+  entityRoutingSignature,
   type NodeSizeOpts,
   nodeSizeFor,
 } from './graphViewConstants';
@@ -178,13 +179,20 @@ export const useGraphPositions = (doc: TPDocument, projection: GraphProjection):
   // so the map is always a fresh balanced layout, so there's no pin-overlay
   // cache segment here — `layoutFingerprint` already encodes position
   // changes, which is all the manual (EC) memo needs to recompute.
+  // With grow-to-fit on, a title / size edit changes card heights without
+  // touching the structural fingerprint, so the heights join the key.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the signature reads `doc` only via `doc.entities`.
+  const sizeSig = useMemo(
+    () => (growCardsToFitText ? entityRoutingSignature(doc, { growToFit: true, appMode }) : ''),
+    [doc.entities, growCardsToFitText, appMode]
+  );
   const fp = `${layoutFingerprint(doc)}|h:${hoistedGroupId ?? ''}|c:${[
     ...projection.proj.collapsedRoots,
   ]
     .sort()
     .join(
       ','
-    )}|ec:${[...projection.hiddenCountByCollapser.keys()].sort().join(',')}|cfg:${layoutConfigKey(doc.layoutConfig)}|s:${strategy}|m:${effMode}|g:${growCardsToFitText ? 1 : 0}|am:${appMode}|ar:${showArchivedGroups ? 1 : 0}`;
+    )}|ec:${[...projection.hiddenCountByCollapser.keys()].sort().join(',')}|cfg:${layoutConfigKey(doc.layoutConfig)}|s:${strategy}|m:${effMode}|g:${growCardsToFitText ? 1 : 0}|sz:${sizeSig}|am:${appMode}|ar:${showArchivedGroups ? 1 : 0}`;
 
   // Manual-layout diagrams (Evaporating Cloud) skip the layout engine
   // entirely: positions live on the entities themselves. Compute

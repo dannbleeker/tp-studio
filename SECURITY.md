@@ -27,7 +27,9 @@ A single-page PWA for drawing Theory of Constraints diagrams:
 Evaporating Clouds, Current Reality Trees, Goal Trees, etc.
 
 - Pure client app. No backend, no auth, no telemetry, no analytics.
-- All persistence is `localStorage` on the user's own device.
+- All persistence stays on the user's own device: documents and
+  preferences in `localStorage`, plus the handles of files linked via
+  "Save to file" / "Open from file" in IndexedDB.
 - The app is served as static files from GitHub Pages and an Apex
   CNAME at https://tp-studio.struktureretsundfornuft.dk/.
 - A service worker pre-caches the static bundle so the app works
@@ -52,10 +54,16 @@ There are three places untrusted data can enter the app:
 
 The boundaries the app is **not** crossing:
 
-- No third-party scripts, fonts, analytics, ads, or CDNs.
-- No outbound `fetch()` to any other origin.
+- The app loads no third-party scripts, fonts, analytics, ads, or CDNs.
+- The app makes no outbound `fetch()` to any other origin.
 - No server-side state — there is no database to inject into and no
   account to take over.
+
+One exception sits beside the app: the public project dashboard
+(`public/dashboard.html`) is a separate static page that loads Chart.js
+from jsDelivr (pinned version with an SRI hash) and fetches repository
+data from `api.github.com` and `raw.githubusercontent.com`. It does not
+read user documents.
 
 Because every input source above only ever affects the rendering
 user's own session, the worst a hostile payload can do is harm the
@@ -97,16 +105,18 @@ pipeline is:
 
 `DOMPurify` drops `<script>`, event handlers (`onclick=` etc.),
 `javascript:` URLs, and similar XSS vectors by default. Markdown
-links must use a safe scheme; the renderer does not auto-add
-`target="_blank"` (no `rel="opener"` exposure).
+links must use a safe scheme. After sanitizing, the renderer adds
+`target="_blank"` with `rel="noopener noreferrer"` to external links, so
+the opened page gets no `window.opener` handle.
 
 ### 3.3 SVG / HTML export sanitization
 
 The static-HTML viewer export (`htmlExport.ts`) renders the diagram
-into a self-contained HTML file. Entity titles are inserted as text
-nodes (escaped) rather than as innerHTML; descriptions go through
-the same DOMPurify-sanitized HTML pipeline as the live app. The
-viewer is a passive read-only renderer with no scripts of its own.
+into a self-contained HTML file. All document text (titles,
+descriptions, author, assumption text) is HTML-escaped and shown as
+plain text; Markdown is not rendered there. The viewer is a passive
+read-only page with no executable scripts of its own (the embedded
+document data is an `application/json` block).
 
 ### 3.4 Share-link payload defenses
 
@@ -156,7 +166,11 @@ example-loaded documents harder.
 ### 3.7 Repo / supply-chain hygiene
 
 - No `.env` files committed; the app has no secrets to keep.
-- GitHub Actions runs against pinned action versions.
+- GitHub Actions are referenced by major-version tag; the one
+  third-party action that receives repository secrets
+  (`dawidd6/action-send-mail`) is pinned to a commit SHA.
+  `peter-evans/create-pull-request` runs by tag and gets the job's
+  short-lived `GITHUB_TOKEN`.
 - The `gh-pages` deploy step uploads from `dist/` only, not source.
 - `simple-git-hooks` runs `lint-staged` pre-commit; commits without
   passing Biome are rejected locally.

@@ -4,10 +4,10 @@ import {
   EC_SLOT_LABEL,
   type ECSlot,
 } from '@/domain/ecGuiding';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import { ACCENT } from '@/domain/tokens';
 import type { Entity, TPDocument } from '@/domain/types';
-import { loadJsPdf } from '@/services/exporters/pdfShared';
+import { loadJsPdf, toPdfText } from '@/services/exporters/pdfShared';
 import { slug, triggerDownload } from '@/services/exporters/shared';
 import { log } from '@/services/logger';
 
@@ -65,13 +65,20 @@ const BOX_H_MM = 22;
 const ASSUMP_W_MM = 36;
 const ASSUMP_H_MM = 14;
 
+// Vertical bands, top to bottom: title + reading strip (to 32), upper assumption
+// cards (35–47), the boxes (53–127), lower cards (133–147), question table
+// (from 149). Nothing may stray into a neighbouring band.
 const SLOT_BOX_POSITIONS: Record<ECSlot, { x: number; y: number }> = {
-  a: { x: 32, y: 75 }, // Objective — left center
-  b: { x: 130, y: 40 }, // Need B — top middle
-  c: { x: 130, y: 110 }, // Need C — bottom middle
-  d: { x: 222, y: 40 }, // Want D — top right
-  dPrime: { x: 222, y: 110 }, // Want D′ — bottom right
+  a: { x: 32, y: 79 }, // Objective — left center
+  b: { x: 130, y: 53 }, // Need B — top middle
+  c: { x: 130, y: 105 }, // Need C — bottom middle
+  d: { x: 222, y: 53 }, // Want D — top right
+  dPrime: { x: 222, y: 105 }, // Want D′ — bottom right
 };
+const TOP_CARD_Y_MM = 35;
+const BOTTOM_CARD_Y_MM = 133;
+/** Title lines that fit a box below its slot label. */
+const SLOT_TITLE_MAX_LINES = 3;
 
 // Each assumption-placeholder card sits between an arrow's midpoint
 // and an empty corner of the canvas, attached by a dashed leader line.
@@ -95,12 +102,23 @@ const arrowMid = (s: ECSlot, t: ECSlot): { x: number; y: number } => {
 
 const guidingQuestionRowHeightMm = (): number => 7.5;
 
-const headerLabel = (slot: ECSlot): string => EC_SLOT_LABEL[slot];
+const headerLabel = (slot: ECSlot): string => toPdfText(EC_SLOT_LABEL[slot]);
 
-const escapeForPdf = (text: string): string =>
-  // jspdf accepts Latin-1; non-Latin glyphs render as `?`. We leave
-  // them in for the user — best-effort matching the on-screen text.
-  text.length > 0 ? text : '';
+/** Wrap to at most `maxLines`, marking a cut with an ellipsis. */
+const clampLines = (
+  pdf: import('jspdf').jsPDF,
+  text: string,
+  widthMm: number,
+  maxLines: number
+): string[] => {
+  const lines: string[] = pdf.splitTextToSize(toPdfText(text), widthMm);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  let last = kept[maxLines - 1] ?? '';
+  while (last && pdf.getTextWidth(`${last}…`) > widthMm) last = last.slice(0, -1);
+  kept[maxLines - 1] = `${last}…`;
+  return kept;
+};
 
 const slotEntities = (doc: TPDocument): Record<ECSlot, Entity | undefined> => {
   const map: Record<ECSlot, Entity | undefined> = {
@@ -147,9 +165,7 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
   const slots = slotEntities(doc);
 
   // Session 129 (#16) — yield once so the caller's "Exporting…" UI
-  // state can paint before the main-thread body runs. See pdfExport.ts
-  // for the rationale on why this approach beats true workerization
-  // (svg2pdf needs DOM APIs that aren't available in Web Workers).
+  // state can paint before the main-thread body runs.
   await new Promise<void>((resolve) => {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => resolve());
@@ -173,7 +189,12 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(TITLE_FONT_PT);
   pdf.setTextColor(20, 20, 20);
-  pdf.text(escapeForPdf(doc.title || 'Untitled Evaporating Cloud'), MARGIN_MM, MARGIN_MM + 4);
+  // Leave the right-hand end of the strip to the subtitle.
+  pdf.text(
+    clampLines(pdf, doc.title || 'Untitled Evaporating Cloud', PAGE_W_MM - MARGIN_MM * 2 - 65, 1),
+    MARGIN_MM,
+    MARGIN_MM + 4
+  );
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(READING_LABEL_FONT_PT);
@@ -236,7 +257,7 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(30, 30, 30);
     // Wrap the title to the box width.
-    const wrapped = pdf.splitTextToSize(escapeForPdf(title || '(untitled)'), BOX_W_MM - 6);
+    const wrapped = clampLines(pdf, title || '(untitled)', BOX_W_MM - 6, SLOT_TITLE_MAX_LINES);
     pdf.text(wrapped, pos.x + 4, pos.y + 11);
   };
   for (const slot of ALL_EC_SLOTS) drawSlotBox(slot);
@@ -310,24 +331,36 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
   drawArrow('c', 'a');
   drawArrow('d', 'dPrime', { mutex: true });
 
-  // Lightning glyph next to the mutex arrow's midpoint — matches the
-  // on-canvas ⚡ convention.
+  // Lightning bolt beside the mutex arrow, matching the on-canvas ⚡. Drawn as a
+  // shape: the built-in fonts have no such glyph.
   {
     const mutexMid = arrowMid('d', 'dPrime');
-    pdf.setTextColor(220, 38, 38);
-    pdf.setFontSize(11);
-    pdf.setFont('helvetica', 'bold');
-    pdf.text('⚡', mutexMid.x - BOX_W_MM / 2 - 3, mutexMid.y + 1.5);
+    pdf.setFillColor(220, 38, 38);
+    pdf.lines(
+      [
+        [-3, 4.5],
+        [1.8, 0],
+        [-1.6, 4],
+        [4.2, -5.4],
+        [-1.9, 0],
+        [1.8, -3.1],
+      ],
+      mutexMid.x - 5,
+      mutexMid.y - 4,
+      [1, 1],
+      'F',
+      true
+    );
   }
 
   // ── Assumption placeholders ────────────────────────────────────
   // Four cards on the four directional arrows. Each sits offset from
   // the arrow midpoint, with a dashed leader line back to the arrow.
   const anchors: AssumptionAnchor[] = [
-    { edgeLabel: 'D → B', midX: 0, midY: 0, cardX: 195, cardY: 22 },
-    { edgeLabel: 'D′ → C', midX: 0, midY: 0, cardX: 195, cardY: 174 },
-    { edgeLabel: 'B → A', midX: 0, midY: 0, cardX: 70, cardY: 22 },
-    { edgeLabel: 'C → A', midX: 0, midY: 0, cardX: 70, cardY: 174 },
+    { edgeLabel: 'D → B', midX: 0, midY: 0, cardX: 188, cardY: TOP_CARD_Y_MM },
+    { edgeLabel: 'D′ → C', midX: 0, midY: 0, cardX: 188, cardY: BOTTOM_CARD_Y_MM },
+    { edgeLabel: 'B → A', midX: 0, midY: 0, cardX: 93, cardY: TOP_CARD_Y_MM },
+    { edgeLabel: 'C → A', midX: 0, midY: 0, cardX: 93, cardY: BOTTOM_CARD_Y_MM },
   ];
   const midDB = arrowMid('d', 'b');
   const midDPC = arrowMid('dPrime', 'c');
@@ -359,12 +392,12 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
     pdf.text('Assumptions', a.cardX + 2, a.cardY + 4);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(140, 140, 140);
-    pdf.text(a.edgeLabel, a.cardX + 2, a.cardY + 9);
+    pdf.text(toPdfText(a.edgeLabel), a.cardX + 2, a.cardY + 9);
   }
 
   // ── Injection(s) box ──────────────────────────────────────────
   const injX = PAGE_W_MM - MARGIN_MM - 40;
-  const injY = MARGIN_MM + 24;
+  const injY = TOP_CARD_Y_MM;
   pdf.setDrawColor(190, 190, 190);
   pdf.setFillColor(255, 255, 255);
   pdf.roundedRect(injX, injY, 40, 12, 1.5, 1.5, 'FD');
@@ -374,14 +407,17 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
   pdf.text('Injection(s)', injX + 2, injY + 5);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(140, 140, 140);
-  pdf.text(`${entitiesOfType(doc, 'injection').length} wired`, injX + 2, injY + 10);
+  pdf.text(`${entitiesOfBuiltin(doc, 'injection').length} wired`, injX + 2, injY + 10);
 
   // ── Guiding-questions table (bottom) ───────────────────────────
   const tableX = MARGIN_MM;
   const tableY = PAGE_H_MM - MARGIN_MM - guidingQuestionRowHeightMm() * 6 - 2;
   const tableW = PAGE_W_MM - MARGIN_MM * 2;
   const rowH = guidingQuestionRowHeightMm();
-  const slotColW = 28;
+  // As wide as the longest slot label, so it never runs into the question.
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(TABLE_BODY_FONT_PT);
+  const slotColW = Math.max(...ALL_EC_SLOTS.map((s) => pdf.getTextWidth(headerLabel(s)))) + 7;
 
   // Header row.
   pdf.setDrawColor(180, 180, 180);
@@ -404,10 +440,10 @@ const buildAndDownloadECWorkshopSheet = async (doc: TPDocument): Promise<boolean
     pdf.rect(tableX, rowY, tableW, rowH, 'D');
     pdf.setFont('helvetica', 'bold');
     pdf.setTextColor(60, 60, 60);
-    pdf.text(EC_SLOT_LABEL[slot], tableX + 3, rowY + 5);
+    pdf.text(headerLabel(slot), tableX + 3, rowY + 5);
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(30, 30, 30);
-    pdf.text(EC_SLOT_GUIDING_QUESTIONS[slot], tableX + slotColW + 3, rowY + 5);
+    pdf.text(toPdfText(EC_SLOT_GUIDING_QUESTIONS[slot]), tableX + slotColW + 3, rowY + 5);
     rowY += rowH;
   }
 

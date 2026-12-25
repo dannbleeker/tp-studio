@@ -1,4 +1,5 @@
-import { incomingEdges, outgoingEdges } from './graph';
+import { isOfBuiltin } from './entityPalettes';
+import { causalView, incomingEdges, outgoingEdges } from './graph';
 import { effectiveState } from './statePropagation';
 import type { EntityState, TPDocument } from './types';
 
@@ -47,7 +48,9 @@ export type ActionEligibility = {
 /** Narrow shape — entities + edges are all the computation needs, so
  *  callers can pass the same `{ entities, edges }` slice they hand
  *  `propagateStates`. */
-export type EligibilityInput = Pick<TPDocument, 'entities' | 'edges'>;
+export type EligibilityInput = Pick<TPDocument, 'entities' | 'edges'> & {
+  customEntityClasses?: TPDocument['customEntityClasses'] | undefined;
+};
 
 export function actionEligibility(
   doc: EligibilityInput,
@@ -56,14 +59,16 @@ export function actionEligibility(
   overrides?: Record<string, EntityState>
 ): ActionEligibility {
   const action = doc.entities[actionId];
-  if (!action || action.type !== 'action') return { status: 'na', preconditions: [] };
+  const isAction = (type: string): boolean => isOfBuiltin(type, 'action', doc.customEntityClasses);
+  if (!action || !isAction(action.type)) return { status: 'na', preconditions: [] };
+  const causal = causalView(doc);
 
   // Session 135 / Perf #22 — use the shared per-`doc.edges` index
   // (O(1) lookups) instead of two full `Object.values(doc.edges)`
   // scans. Outcomes this action feeds (skip non-causal back-edges /
   // mutex markers, mirroring the propagation engine).
   const outcomeIds = new Set<string>();
-  for (const e of outgoingEdges(doc, actionId)) {
+  for (const e of outgoingEdges(causal, actionId)) {
     if (e.isBackEdge || e.isMutualExclusion) continue;
     outcomeIds.add(e.targetId);
   }
@@ -71,7 +76,7 @@ export function actionEligibility(
   const seen = new Set<string>();
   const preconditions: Precondition[] = [];
   for (const outcomeId of outcomeIds) {
-    for (const e of incomingEdges(doc, outcomeId)) {
+    for (const e of incomingEdges(causal, outcomeId)) {
       // Skip the action's own edge to its outcome — a micro-optimisation
       // that avoids the `doc.entities[]` lookup. Removing this line is
       // a Stryker-survivor equivalent mutant (Session 135 audit): the
@@ -83,7 +88,7 @@ export function actionEligibility(
       if (!src) continue;
       // Preconditions are the non-Action, non-Assumption siblings — the
       // existing conditions, not other do-something steps or edge claims.
-      if (src.type === 'action') continue;
+      if (isAction(src.type)) continue;
       if (seen.has(src.id)) continue;
       seen.add(src.id);
       preconditions.push({

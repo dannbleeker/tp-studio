@@ -267,3 +267,19 @@ describe('RevisionPanel', () => {
     expect(useDocumentStore.getState().revisions).toHaveLength(1);
   });
 });
+
+describe('RevisionPanel — Browse Lock', () => {
+  it('does not restore a snapshot while locked', () => {
+    act(() => takeSnapshot('empty'));
+    seedEntity('Later');
+    act(() => {
+      useDocumentStore.getState().openHistoryPanel();
+      useDocumentStore.getState().setBrowseLocked(true);
+    });
+    const { getByRole } = render(<RevisionPanel />);
+    act(() => {
+      fireEvent.click(getByRole('button', { name: /restore/i }));
+    });
+    expect(Object.keys(useDocumentStore.getState().doc.entities)).toHaveLength(1);
+  });
+});

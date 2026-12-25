@@ -37,8 +37,9 @@ import { makeWarning, makeWarningAction, type UntieredWarning } from './shared';
 const LEVEL_SPAN = 3;
 
 const truncate = (s: string, max = 32): string => {
-  const t = s.trim();
-  return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
+  // By code point, so an emoji is never cut in half.
+  const t = Array.from(s.trim());
+  return t.length <= max ? t.join('') : `${t.slice(0, max - 1).join('')}…`;
 };
 
 export const longArrowRule = (doc: TPDocument): UntieredWarning[] => {

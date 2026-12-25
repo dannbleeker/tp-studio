@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DataComponent } from '@/components/dataComponentNames';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useZoomLevel } from '@/hooks/useZoomLevel';
 
 /**
@@ -76,6 +77,7 @@ export function CanvasNav() {
           inputMode="numeric"
           defaultValue={String(pct)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               commit(e.currentTarget.value);

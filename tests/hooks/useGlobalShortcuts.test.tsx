@@ -759,3 +759,14 @@ describe('useGlobalShortcuts — Cmd+Shift+S: swaps with empty selection toasts 
     expect(s().toasts.some((t) => /exactly two entities/i.test(t.message))).toBe(true);
   });
 });
+
+describe('useGlobalShortcuts — behind an open dialog', () => {
+  it('does not open a second surface underneath it', () => {
+    render(<Host />);
+    s().openHelp();
+    for (const key of ['k', 'e', 'f', ',']) fireEvent.keyDown(window, { key, ctrlKey: true });
+    expect(s().paletteOpen).toBe(false);
+    expect(s().searchOpen).toBe(false);
+    expect(s().settingsOpen).toBe(false);
+  });
+});

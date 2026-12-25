@@ -1,5 +1,7 @@
 import { resolveEntityTypeMeta } from './entityTypeMeta';
+import { nodeNamer } from './exportIds';
 import { structuralEntities } from './graph';
+import { cssColorToHex } from './safeCss';
 import type { TPDocument } from './types';
 
 /**
@@ -27,8 +29,12 @@ import type { TPDocument } from './types';
 const escapeDot = (s: string): string =>
   s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\n');
 
-/** Coerce an entity id (or any string) to a safe DOT identifier. */
-const dotId = (id: string): string => `n_${id.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+/** Graphviz reads hex and colour names, not CSS `rgb()` / `hsl()` or `#rgb`.
+ *  Custom classes may hold any of those: convert what we can, else `undefined`. */
+const dotColor = (css: string): string | undefined => {
+  const c = css.trim();
+  return cssColorToHex(c) ?? (/^(#[0-9a-f]{8}|[a-z]+)$/i.test(c) ? c : undefined);
+};
 
 export const exportToDot = (doc: TPDocument): string => {
   const title = escapeDot(doc.title || 'Untitled');
@@ -43,13 +49,17 @@ export const exportToDot = (doc: TPDocument): string => {
   const structural = structuralEntities(doc).sort(
     (a, b) => a.annotationNumber - b.annotationNumber
   );
+  const dotId = nodeNamer(
+    'n_',
+    structural.map((e) => e.id)
+  );
   for (const e of structural) {
     // B10: doc-aware lookup picks up custom-class color + label.
     const meta = resolveEntityTypeMeta(e.type, doc.customEntityClasses);
     const label = `${meta.label} — #${e.annotationNumber}\n${e.title || 'Untitled'}`;
-    lines.push(
-      `  ${dotId(e.id)} [label="${escapeDot(label)}", color="${meta.stripeColor}", penwidth=2];`
-    );
+    const color = dotColor(meta.stripeColor);
+    const colorAttr = color ? `, color="${color}"` : '';
+    lines.push(`  ${dotId(e.id)} [label="${escapeDot(label)}"${colorAttr}, penwidth=2];`);
   }
   lines.push('');
 

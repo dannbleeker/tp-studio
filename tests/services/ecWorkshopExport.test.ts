@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildExampleCRT } from '@/domain/examples/crt';
 import { buildExampleEC } from '@/domain/examples/ec';
 import { exportECWorkshopSheet } from '@/services/exporters/ecWorkshopExport';
+import { toPdfText } from '@/services/exporters/pdfShared';
 
 /**
  * Session 87 / EC PPT comparison item #5 — workshop-handout export.
@@ -35,7 +36,34 @@ vi.mock('@/services/exporters/shared', async () => {
   };
 });
 
+// The real jsPDF, with its text + card calls recorded on the way through.
+const drawn = vi.hoisted(() => ({
+  texts: [] as string[],
+  cards: [] as Array<{ x: number; y: number; w: number; h: number }>,
+}));
+vi.mock('@/services/exporters/pdfShared', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/exporters/pdfShared')>();
+  const { jsPDF } = await import('jspdf');
+  function Recording(opts: ConstructorParameters<typeof jsPDF>[0]) {
+    const pdf = new jsPDF(opts);
+    const text = pdf.text.bind(pdf);
+    const roundedRect = pdf.roundedRect.bind(pdf);
+    pdf.text = ((t: string | string[], ...rest: [number, number]) => {
+      drawn.texts.push(...[t].flat());
+      return text(t, ...rest);
+    }) as typeof pdf.text;
+    pdf.roundedRect = (x, y, w, h, rx, ry, style) => {
+      drawn.cards.push({ x, y, w, h });
+      return roundedRect(x, y, w, h, rx, ry, style);
+    };
+    return pdf;
+  }
+  return { ...actual, loadJsPdf: () => Promise.resolve(Recording) };
+});
+
 afterEach(() => {
+  drawn.texts.length = 0;
+  drawn.cards.length = 0;
   lastBlob = null;
   lastFilename = null;
 });
@@ -59,5 +87,31 @@ describe('exportECWorkshopSheet', () => {
     expect(lastBlob?.size ?? 0).toBeGreaterThan(500);
     expect(lastFilename).toMatch(/\.pdf$/);
     expect(lastFilename).toMatch(/-workshop\.pdf$/);
+  });
+
+  it('draws only characters the built-in fonts can encode', async () => {
+    const ec = buildExampleEC();
+    ec.title = 'Ændring → D′ ⚡';
+
+    await exportECWorkshopSheet(ec);
+
+    expect(drawn.texts).toContain("Ændring -> D' ?");
+    expect(drawn.texts.filter((t) => toPdfText(t) !== t)).toEqual([]);
+  });
+
+  it('keeps the strip, boxes, assumption cards and injection box clear of each other', async () => {
+    await exportECWorkshopSheet(buildExampleEC());
+
+    // 1 reading strip + 5 slot boxes + 4 assumption cards + injections.
+    expect(drawn.cards).toHaveLength(11);
+    const overlapping = drawn.cards.flatMap((a, i) =>
+      drawn.cards
+        .slice(i + 1)
+        .filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
+        .map((b) => [a, b])
+    );
+    expect(overlapping).toEqual([]);
+    // The guiding-question table starts at 149 mm.
+    expect(Math.max(...drawn.cards.map((c) => c.y + c.h))).toBeLessThan(149);
   });
 });

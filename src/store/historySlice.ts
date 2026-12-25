@@ -1,10 +1,13 @@
 import type { StateCreator } from 'zustand';
 import { COALESCE_WINDOW_MS, HISTORY_LIMIT } from '@/domain/constants';
-import { persistTabsManifest } from '@/domain/persistence';
+import { persistTabsManifest, saveDocToLocalStorage } from '@/domain/persistence';
 import { preserveLinks } from '@/domain/preserveLinks';
 import type { DocumentId, TPDocument } from '@/domain/types';
 import { persistDebounced } from '@/services/storage/persistDebounced';
 import { setActiveDoc } from './activeDoc';
+import { activeDocEphemeralReset } from './activeDocEphemeral';
+import { reconcileMirrorLinks } from './documentSlice/linkPrune';
+import { snapshotSupersededSavedDoc } from './revisionsSlice';
 import { currentDoc } from './selectors';
 import type { RootStore } from './types';
 
@@ -119,64 +122,86 @@ const persistManifestIfRekeyed = (
   persistTabsManifest({ activeDocId: swapped.activeDocId, tabOrder: swapped.tabOrder });
 };
 
-export const createHistorySlice: StateCreator<RootStore, [], [], HistorySlice> = (set, get) => ({
-  past: [],
-  future: [],
-  historyByDoc: {},
+/**
+ * Forget the coalesce key of the entry now on top. Undo ends the burst that entry
+ * belonged to; keeping the key would let the next same-field edit inside the
+ * window merge into it and lose the state the user had just gone back to.
+ */
+const sealTop = (stack: HistoryEntry[]): HistoryEntry[] => {
+  const top = stack[stack.length - 1];
+  if (!top?.coalesceKey) return stack;
+  const { coalesceKey: _drop, ...sealed } = top;
+  return [...stack.slice(0, -1), sealed];
+};
 
-  undo: () => {
+export const createHistorySlice: StateCreator<RootStore, [], [], HistorySlice> = (set, get) => {
+  /** Undo and redo are mirror images: pop `from`, push the live doc on the other. */
+  const travel = (direction: 'undo' | 'redo'): void => {
     const state = get();
-    const { past, future } = state;
+    const from = direction === 'undo' ? state.past : state.future;
+    const entry = from[from.length - 1];
+    if (!entry) return;
     const doc = currentDoc(state);
-    const last = past[past.length - 1];
-    if (!last) return;
+    const isOtherDoc = entry.doc.id !== state.activeDocId;
+    // The snapshot is of a DIFFERENT document (undoing a replace-mode load or a
+    // palette "New diagram") that has since been opened in its own tab. Restoring
+    // the stale body here would overwrite that tab, so go to it instead.
+    if (isOtherDoc && state.docs[entry.doc.id]) {
+      state.switchTab(entry.doc.id);
+      get().showToast('info', 'That document is already open, so its tab was opened instead.');
+      return;
+    }
+    // Same danger when it was reopened, edited and closed again: the saved body is
+    // newer than this snapshot. Keep it in that document's history.
+    if (isOtherDoc) snapshotSupersededSavedDoc(entry.doc);
     // Session 206 fix — cross-doc links are metadata and deliberately carry no
     // history entry, so a snapshot predating a link would otherwise strip it on
     // restore while the reciprocal mirror survived in the other doc. Carry the
     // live links across. See `preserveLinks`.
-    const restored = preserveLinks(last.doc, doc);
+    const restored = preserveLinks(entry.doc, doc);
     persistDebounced(restored);
-    // Batch 5.1 — undo may restore a doc with a DIFFERENT id (undoing a
-    // replace-mode setDocument). `setActiveDoc` swaps the ACTIVE tab to the
-    // restored doc (rekeying if the id changed) while leaving every other
+    // Batch 5.1 — the restored doc may have a DIFFERENT id. `setActiveDoc` swaps
+    // the ACTIVE tab to it (rekeying if the id changed) while leaving every other
     // open tab untouched.
     const swapped = setActiveDoc(state, restored);
+    const mirrors = isOtherDoc
+      ? { docs: swapped.docs, changed: [] }
+      : reconcileMirrorLinks(swapped.docs, doc, restored);
+    const popped = sealTop(from.slice(0, -1));
+    const live: HistoryEntry = { doc, t: Date.now() };
     set({
+      // Per-doc view state (hoist, compare, speculation…) belongs to the doc
+      // being left.
+      ...(isOtherDoc ? activeDocEphemeralReset() : {}),
       ...swapped,
-      past: past.slice(0, -1),
-      future: [...future, { doc, t: Date.now() }],
+      docs: mirrors.docs,
+      ...(direction === 'undo'
+        ? { past: popped, future: [...state.future, live] }
+        : { future: popped, past: [...state.past, live] }),
       editingEntityId: null,
       // Clear selection: the restored doc may not contain the selected ids
       // (e.g. undoing an add, whose id no longer exists), and a stale id
       // would drive the toolbar / bulk actions against a missing entity.
       // Matches how delete + document-swap already reset selection.
       selection: { kind: 'none' },
+      // Undoing a group's creation while hoisted into it would leave the canvas
+      // empty with no breadcrumb to climb out by (`deleteGroup` guards the same).
+      ...(state.hoistedGroupId && !restored.groups[state.hoistedGroupId]
+        ? { hoistedGroupId: null }
+        : {}),
     });
-    persistManifestIfRekeyed(state.activeDocId, swapped);
-  },
+    for (const d of mirrors.changed) saveDocToLocalStorage(d);
+    if (isOtherDoc) {
+      persistManifestIfRekeyed(state.activeDocId, swapped);
+      get().reloadRevisionsForActiveDoc();
+    }
+  };
 
-  redo: () => {
-    const state = get();
-    const { future, past } = state;
-    const doc = currentDoc(state);
-    const next = future[future.length - 1];
-    if (!next) return;
-    // Symmetric with undo — links are metadata, off the history stack by design.
-    const restored = preserveLinks(next.doc, doc);
-    persistDebounced(restored);
-    // Batch 5.1 — symmetric with undo: redo may restore a different doc
-    // id, so route through `setActiveDoc` (active-tab swap, other tabs
-    // untouched).
-    const swapped = setActiveDoc(state, restored);
-    set({
-      ...swapped,
-      future: future.slice(0, -1),
-      past: [...past, { doc, t: Date.now() }],
-      editingEntityId: null,
-      // Symmetric with undo — the redone doc may not contain the selected
-      // ids, so clear rather than leave a dangling selection.
-      selection: { kind: 'none' },
-    });
-    persistManifestIfRekeyed(state.activeDocId, swapped);
-  },
-});
+  return {
+    past: [],
+    future: [],
+    historyByDoc: {},
+    undo: () => travel('undo'),
+    redo: () => travel('redo'),
+  };
+};

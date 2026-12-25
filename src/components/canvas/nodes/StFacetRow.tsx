@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 
@@ -100,6 +101,7 @@ export function StFacetRow({
           onMouseDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               commit();
@@ -118,6 +120,11 @@ export function StFacetRow({
           // would conflict with React Flow's drag/select handling, and
           // single-click-to-edit would surprise users navigating around
           // the canvas.
+          onClick={(e) => {
+            // The click selects the card; the card's keys must work after it (see
+            // `TPGroupNode`).
+            if (e.detail > 0) e.currentTarget.blur();
+          }}
           onDoubleClick={(e) => {
             e.stopPropagation();
             if (!guardWriteOrToast()) return;

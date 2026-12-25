@@ -134,6 +134,7 @@ export const validateImportedFromRef = (v: unknown, label: string): ImportedFrom
   if (typeof v.entityId !== 'string' || v.entityId.length === 0) {
     throw invalid(label, 'has missing or non-string entityId');
   }
+  if (isInheritedKey(v.docId) || isInheritedKey(v.entityId)) return undefined;
   if (v.sourceTitle !== undefined && typeof v.sourceTitle !== 'string') {
     throw invalid(label, 'has non-string sourceTitle');
   }
@@ -157,6 +158,14 @@ export const validateImportedFromRef = (v: unknown, label: string): ImportedFrom
 };
 
 /**
+ * Whether an id names something every object inherits (`constructor`,
+ * `toString`, `__proto__`…). Open documents live in a plain record keyed by id, so
+ * such an id looks "already open" and resolves to a function: a crafted share link
+ * left the app on its error screen for good. No minted id is ever one of these.
+ */
+export const isInheritedKey = (id: string): boolean => id in Object.prototype || id === 'prototype';
+
+/**
  * Phase 2a — validate the `links` array (navigable cross-doc references). Each
  * entry needs the two id strings; a malformed entry is dropped (rather than
  * failing the whole import) so a partially-corrupt link list still loads what's
@@ -171,6 +180,7 @@ export const validateEntityLinks = (v: unknown, label: string): EntityLink[] | u
     if (!isObject(raw)) continue;
     if (typeof raw.docId !== 'string' || raw.docId.length === 0) continue;
     if (typeof raw.entityId !== 'string' || raw.entityId.length === 0) continue;
+    if (isInheritedKey(raw.docId) || isInheritedKey(raw.entityId)) continue;
     out.push({ docId: raw.docId as DocumentId, entityId: raw.entityId as EntityId });
   }
   return out.length > 0 ? out : undefined;

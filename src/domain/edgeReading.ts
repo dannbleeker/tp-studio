@@ -1,5 +1,5 @@
 import type { CausalityLabel } from '@/store/uiSlice/types';
-import { structuralEntities } from './graph';
+import { causalView, structuralEntities } from './graph';
 import type { DiagramType, Edge, Entity, TPDocument } from './types';
 
 /**
@@ -61,8 +61,8 @@ export const renderEdgeSentence = (
 };
 
 /**
- * Compute a topological order over structural edges (skipping assumption
- * entities and AND-junctor edges treated as the structural path). Returns
+ * Compute a topological order over structural edges (skipping note edges and
+ * the mutual-exclusion marker). Returns
  * edge ids in causal order: an edge from a leaf root cause toward a
  * terminal UDE will come before edges further up the chain.
  *
@@ -73,10 +73,12 @@ export const renderEdgeSentence = (
  */
 export const topologicalEdgeOrder = (doc: TPDocument): string[] => {
   const entities = structuralEntities(doc);
-  const edges = Object.values(doc.edges).filter((e) => {
+  // Note edges and the D↔D′ conflict marker say nothing causal: read as a step,
+  // the latter claims "in order to obtain D′, D must hold".
+  const edges = Object.values(causalView(doc).edges).filter((e) => {
     const src = doc.entities[e.sourceId];
     const tgt = doc.entities[e.targetId];
-    return src !== undefined && tgt !== undefined;
+    return src !== undefined && tgt !== undefined && !e.isMutualExclusion;
   });
 
   // In-degree per entity.

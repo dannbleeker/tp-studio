@@ -20,9 +20,8 @@
 export type LinkedFile = {
   handle: FileSystemFileHandle;
   name: string;
-  /** Session 193 — epoch ms of the last successful write/link to this file.
-   *  Compared against the doc's `updatedAt` to show an "unsaved since last
-   *  save" chip. Records without it (pre-upgrade links) read as `0` → dirty. */
+  /** Session 193 — `updatedAt` of the version last written to (or opened from)
+   *  this file. See `isDirtySinceSave`. */
   savedAt: number;
 };
 
@@ -128,8 +127,8 @@ const notify = (): void => {
 /**
  * Remember the file `handle` for `docId` (overwrites any previous link), also
  * stamping `savedAt`. Every save path calls this on success, so the "unsaved
- * since last save" chip clears as soon as a write lands. `savedAt` defaults to
- * now but is injectable for deterministic tests.
+ * since last save" chip clears as soon as a write lands. Pass the written
+ * document's `updatedAt`; the default is for callers with no document.
  */
 export const linkFile = async (
   docId: string,

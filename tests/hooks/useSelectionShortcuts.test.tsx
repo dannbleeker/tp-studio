@@ -266,3 +266,32 @@ describe('useSelectionShortcuts — defers to a focused control, not just text i
     expect(s().confirmDialog).not.toBeNull();
   });
 });
+
+describe('useSelectionShortcuts — Browse Lock on group collapse keys', () => {
+  it('ArrowLeft does not collapse a group while locked', () => {
+    const e = seedEntity('A');
+    const group = s().createGroupFromSelection([e.id])!;
+    s().selectEntities([group.id]);
+    s().setBrowseLocked(true);
+    render(<Host />);
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(s().doc.groups[group.id]?.collapsed).toBeFalsy();
+  });
+});
+
+describe('useSelectionShortcuts — a group selected on the canvas', () => {
+  it('collapses, expands and hoists it', () => {
+    const { a, b } = seedConnectedPair();
+    const s = () => useDocumentStore.getState();
+    const group = s().createGroupFromSelection([a.id, b.id]);
+    if (!group) throw new Error('no group');
+    s().selectGroup(group.id);
+    render(<Host />);
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(s().doc.groups[group.id]?.collapsed).toBe(true);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(s().doc.groups[group.id]?.collapsed).toBe(false);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(s().hoistedGroupId).toBe(group.id);
+  });
+});

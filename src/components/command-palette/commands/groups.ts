@@ -1,5 +1,5 @@
 import { presetById, presetByTitle } from '@/domain/groupPresets';
-import { currentDoc } from '@/store/selectors';
+import { currentDoc, selectedGroupId } from '@/store/selectors';
 import { type Command, withWriteGuard } from './types';
 
 export const groupCommands: Command[] = [
@@ -22,14 +22,9 @@ export const groupCommands: Command[] = [
     label: 'Delete selected group',
     group: 'Edit',
     run: (s) => {
-      const sel = s.selection;
-      if (sel.kind !== 'entities' || sel.ids.length !== 1) {
+      const id = selectedGroupId(s);
+      if (id === null) {
         s.showToast('info', 'Select a single group to delete.');
-        return;
-      }
-      const id = sel.ids[0]!;
-      if (!currentDoc(s).groups[id]) {
-        s.showToast('info', 'Selection is not a group.');
         return;
       }
       s.deleteGroup(id);
@@ -41,14 +36,9 @@ export const groupCommands: Command[] = [
     label: 'Collapse / expand selected group',
     group: 'Edit',
     run: (s) => {
-      const sel = s.selection;
-      if (sel.kind !== 'entities' || sel.ids.length !== 1) {
+      const id = selectedGroupId(s);
+      if (id === null) {
         s.showToast('info', 'Select a single group to collapse or expand.');
-        return;
-      }
-      const id = sel.ids[0]!;
-      if (!currentDoc(s).groups[id]) {
-        s.showToast('info', 'Selection is not a group.');
         return;
       }
       s.toggleGroupCollapsed(id);
@@ -63,14 +53,9 @@ export const groupCommands: Command[] = [
     label: 'Hoist into selected group',
     group: 'Edit',
     run: (s) => {
-      const sel = s.selection;
-      if (sel.kind !== 'entities' || sel.ids.length !== 1) {
+      const id = selectedGroupId(s);
+      if (id === null) {
         s.showToast('info', 'Select a single group to hoist into.');
-        return;
-      }
-      const id = sel.ids[0]!;
-      if (!currentDoc(s).groups[id]) {
-        s.showToast('info', 'Selection is not a group.');
         return;
       }
       s.hoistGroup(id);
@@ -134,18 +119,13 @@ export const groupCommands: Command[] = [
     label: 'Archive / unarchive selected group',
     group: 'Edit',
     run: (s) => {
-      const sel = s.selection;
-      if (sel.kind !== 'entities' || sel.ids.length !== 1) {
+      const id = selectedGroupId(s);
+      if (id === null) {
         s.showToast('info', 'Select a single group to archive or unarchive.');
         return;
       }
-      const id = sel.ids[0]!;
       const g = currentDoc(s).groups[id];
-      if (!g) {
-        s.showToast('info', 'Selection is not a group.');
-        return;
-      }
-      const archiving = !g.archived;
+      const archiving = !g?.archived;
       s.toggleGroupArchived(id);
       // Auto-reveal when archiving so the group doesn't silently vanish
       // out from under the user (mirrors the GroupInspector button).

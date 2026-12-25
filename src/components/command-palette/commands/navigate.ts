@@ -1,5 +1,6 @@
 import { entityMeta } from '@/domain/entityTypeMeta';
 import { findPath, reachableBackward, reachableForward } from '@/domain/graph';
+import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import type { EntityId } from '@/domain/types';
 import { getCanvasInstance } from '@/services/canvasRef';
 import { prefersReducedMotion } from '@/services/prefersReducedMotion';
@@ -116,26 +117,22 @@ export const navigateCommands: Command[] = [
   },
   {
     // Session 136 — explicit user-triggered relayout. The auto-layout
-    // already fires on every structural edit (entities + edges added /
-    // removed; see `useGraphPositions` + `fingerprint.ts`), but pinned
-    // positions and post-drag manual placement can leave the diagram
-    // looking off. This command clears every pinned `entity.position`
-    // and triggers a fresh dagre pass + a fit-view so the user can
-    // reset to the auto-layout from a single keystroke. Browse Lock
-    // does NOT block this — it's a view operation that mutates
-    // positions but not any other doc state, and the user explicitly
-    // asked for it.
+    // already fires on every structural edit (see `useGraphPositions` +
+    // `fingerprint.ts`) and ignores stored positions; this drops any left over
+    // from an import or a generated tree, in one undo step, then fits the view.
+    // Browse Lock does NOT block this — it's a view operation the user
+    // explicitly asked for.
     id: 're-layout',
-    label: 'Re-layout diagram (clear pinned positions)',
+    label: 'Re-layout diagram',
     group: 'View',
     run: (s) => {
-      // Clear every pinned position. `setEntityPosition(id, null)`
-      // (per `entityCrud.ts`) removes the field; dagre's next pass
-      // then sees them as free.
-      const ids = Object.keys(currentDoc(s).entities);
-      for (const id of ids) {
-        s.setEntityPosition(id, null);
+      // Manual-layout diagrams (EC) have no auto-layout to fall back on:
+      // clearing their positions would stack every box at 0,0.
+      if (LAYOUT_STRATEGY[currentDoc(s).diagramType] === 'manual') {
+        s.showToast('info', 'This diagram is laid out by hand — there is no auto-layout to apply.');
+        return;
       }
+      s.clearAllEntityPositions();
       // Give the auto-layout effect a tick to recompute, then fit.
       setTimeout(() => {
         const inst = getCanvasInstance();

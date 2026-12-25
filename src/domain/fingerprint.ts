@@ -207,12 +207,13 @@ const computeValidationFingerprint = (doc: TPDocument): string => {
       const slot = e.ecSlot ? `:${e.ecSlot}` : '';
       // Encode each S&T facet's FILLED state (not just "has any"): the
       // st-tactic-assumptions rule counts how many of the three assumption
-      // facets are non-empty, so a 1-facet vs 2-facet vs 3-facet tactic must
+      // facets are non-empty (on an injection, or a custom class that behaves as
+      // one, so the type isn't checked here), so a 1-facet vs 2-facet vs 3-facet tactic must
       // yield distinct fingerprints (a single `:st` bit collapsed them all →
       // stale cache). "Filled" matches the rule: a string attr counts only when
       // non-blank; a non-string attr counts when present.
       const st =
-        e.type === 'injection' && e.attributes !== undefined
+        e.attributes !== undefined
           ? `:st${ST_FACET_FINGERPRINT_KEYS.map((k) => {
               const a = e.attributes?.[k];
               if (!a) return '0';

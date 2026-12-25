@@ -51,11 +51,18 @@ describe('PrintPreviewDialog — non-Latin-1 caution', () => {
     expect(container.textContent).not.toMatch(CAUTION);
   });
 
-  it('shows the caution for an em dash (U+2014, just outside Latin-1)', () => {
+  it('omits the caution for an em dash, which the built-in fonts do draw', () => {
     seedEntity('Lead time — cut in half', 'effect');
     openPrint();
     const { container } = render(<PrintPreviewDialog />);
-    expect(container.textContent).toMatch(CAUTION);
+    expect(container.textContent).not.toMatch(CAUTION);
+  });
+
+  it('keeps `$&` in the title literal in the header preview', () => {
+    act(() => useDocumentStore.getState().setTitle('Cost $& $$ {date}'));
+    openPrint();
+    const { container } = render(<PrintPreviewDialog />);
+    expect(container.textContent).toContain('Preview: Cost $& $$ {date} · Current Reality Tree');
   });
 
   it('shows the caution when an entity title uses a non-Latin script', () => {

@@ -1,18 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { navigateToEntity, resolveEntityRef } from '@/services/entityRefs';
-import { resetStoreForTest, useDocumentStore } from '@/store';
+import { resolveEntityRef } from '@/services/entityRefs';
+import { resetStoreForTest } from '@/store';
 import { seedEntity } from '../helpers/seedDoc';
 
 /**
- * `entityRefs` is the bridge between markdown links / search hits and
- * the document's entity selection. Two functions:
- *
- *   - `resolveEntityRef(s)` accepts raw ids or `#N` annotation refs.
- *   - `navigateToEntity(id)` expands collapsed ancestor groups,
- *     unhoists if the entity is outside the current hoist, then selects.
- *
- * Both are pure functions that read/write through `useDocumentStore`;
- * tests drive the store directly.
+ * `resolveEntityRef(s)` bridges markdown links and the document: it accepts raw
+ * ids or `#N` annotation refs. The jump itself is `jumpToEntity`.
  */
 
 beforeEach(resetStoreForTest);
@@ -43,27 +36,8 @@ describe('resolveEntityRef', () => {
   });
 });
 
-describe('navigateToEntity', () => {
-  it('selects the entity', () => {
-    const e = seedEntity('A');
-    navigateToEntity(e.id);
-    const sel = useDocumentStore.getState().selection;
-    expect(sel.kind).toBe('entities');
-    if (sel.kind === 'entities') {
-      expect(sel.ids).toContain(e.id);
-    }
-  });
-
-  it('expands a collapsed ancestor group before selecting', () => {
-    const e = seedEntity('A');
-    const state = useDocumentStore.getState();
-    const group = state.createGroupFromSelection([e.id]);
-    if (!group) throw new Error('createGroupFromSelection returned null');
-    state.toggleGroupCollapsed(group.id);
-    expect(useDocumentStore.getState().doc.groups[group.id]?.collapsed).toBe(true);
-
-    navigateToEntity(e.id);
-
-    expect(useDocumentStore.getState().doc.groups[group.id]?.collapsed).toBe(false);
+describe('resolveEntityRef — prototype keys', () => {
+  it('returns null for an inherited object key', () => {
+    expect(resolveEntityRef('toString')).toBeNull();
   });
 });

@@ -56,7 +56,7 @@ describe('save-to-file — first save (no link yet)', () => {
       expect.stringMatching(/\.tps\.json$/),
       expect.stringContaining('"diagramType"')
     );
-    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle);
+    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle, expect.any(Number));
     expect(writeTextToHandle).not.toHaveBeenCalled(); // went through the picker
     expect(toastSome(/saved to my-tree\.tps\.json/i, 'success')).toBe(true);
   });
@@ -117,7 +117,7 @@ describe('save-to-file — one-click re-save to the linked file', () => {
     await cmd('save-to-file').run(s());
     expect(writeTextToHandle).not.toHaveBeenCalled();
     expect(saveToFile).toHaveBeenCalled(); // re-picked
-    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle);
+    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle, expect.any(Number));
     expect(toastSome(/lost write access/i)).toBe(true);
   });
 });
@@ -134,7 +134,7 @@ describe('save-to-file-as', () => {
     await cmd('save-to-file-as').run(s());
     expect(writeTextToHandle).not.toHaveBeenCalled();
     expect(saveToFile).toHaveBeenCalled();
-    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle);
+    expect(linkFile).toHaveBeenCalledWith(s().doc.id, handle, expect.any(Number));
     expect(toastSome(/saved to copy\.tps\.json/i, 'success')).toBe(true);
   });
 
@@ -161,7 +161,7 @@ describe('open-from-file', () => {
     vi.mocked(openFromFile).mockResolvedValue({ text: validDoc, handle });
     await cmd('open-from-file').run(s());
     expect(s().doc.id).toBe('opened-from-file');
-    expect(linkFile).toHaveBeenCalledWith('opened-from-file', handle);
+    expect(linkFile).toHaveBeenCalledWith('opened-from-file', handle, expect.any(Number));
   });
 
   it('is a no-op when the user cancels (null)', async () => {

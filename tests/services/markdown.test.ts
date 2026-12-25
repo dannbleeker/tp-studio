@@ -65,3 +65,13 @@ describe('renderMarkdown', () => {
     expect(renderMarkdown('use `clsx` here')).toContain('<code>clsx</code>');
   });
 });
+
+describe('renderMarkdown — list start and column alignment', () => {
+  it('keeps the start number of an ordered list', () => {
+    expect(renderMarkdown('3. three\n4. four')).toContain('<ol start="3">');
+  });
+
+  it('keeps GFM table alignment', () => {
+    expect(renderMarkdown('| a |\n| --: |\n| 1 |')).toContain('align="right"');
+  });
+});

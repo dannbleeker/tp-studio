@@ -350,6 +350,13 @@ describe('CLR: tautology', () => {
     expect(hasRule(warnings, 'tautology')).toBe(true);
   });
 
+  it('does not call two blank titles a tautology', () => {
+    const a = makeEntity({ title: '' });
+    const b = makeEntity({ title: '  ' });
+    const warnings = validate(makeDoc([a, b], [makeEdge(a.id, b.id)]));
+    expect(hasRule(warnings, 'tautology')).toBe(false);
+  });
+
   it('does not warn when titles are semantically different', () => {
     const a = makeEntity({ title: 'Shipping is slow' });
     const b = makeEntity({ title: 'Customers churn at higher rates' });

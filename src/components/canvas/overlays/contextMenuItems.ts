@@ -11,7 +11,14 @@ import { useDocumentStore } from '@/store';
  * presentational render moved to `ContextMenuList.tsx`.
  */
 export type MenuItem =
-  | { kind: 'action'; label: string; destructive?: boolean; run: () => void }
+  /** `readOnly` marks an action that changes no content, so Browse Lock allows it. */
+  | {
+      kind: 'action';
+      label: string;
+      destructive?: boolean;
+      readOnly?: boolean;
+      run: () => void;
+    }
   | { kind: 'separator' }
   | { kind: 'header'; label: string }
   /** A row that reveals a nested flyout of (action) items on hover / click.

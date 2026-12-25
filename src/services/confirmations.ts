@@ -68,6 +68,21 @@ export const confirmAndDeleteSelection = async (): Promise<void> => {
     return;
   }
 
+  if (sel.kind === 'groups') {
+    // No prompt, like the palette command: the members stay and undo restores it.
+    const groupIds = sel.ids.filter((id) => doc.groups[id]);
+    for (const id of groupIds) state.deleteGroup(id);
+    if (groupIds.length > 0) {
+      state.showToast(
+        'info',
+        groupIds.length === 1
+          ? 'Group deleted. Members preserved.'
+          : `${groupIds.length} groups deleted. Members preserved.`
+      );
+    }
+    return;
+  }
+
   // edges
   const edgeIds = sel.ids.filter((id) => doc.edges[id]);
   if (edgeIds.length === 0) return;

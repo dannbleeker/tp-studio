@@ -50,7 +50,7 @@ endorsement is implied.
 
 TP Studio's production runtime depends on third-party open-source software,
 including React, React Flow (`@xyflow/react`), Zustand, dagre, jspdf,
-svg2pdf.js, html-to-image, Lucide React, marked, micromark, DOMPurify, and
+html-to-image, Lucide React, marked, micromark, DOMPurify, and
 others. Each dependency carries its own license; the full list and license
 texts are produced by the package manager's manifest (`package.json` +
 `pnpm-lock.yaml`).

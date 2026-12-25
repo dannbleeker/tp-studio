@@ -41,6 +41,9 @@ export function ChallengeButton({
         style={{
           transform: `translate(-50%, -50%) translate(${labelX}px,${labelY + 32}px)`,
           pointerEvents: 'all',
+          // Above the cards: on a short edge the cause card covers this spot, and
+          // moving onto the card unmounts the button before it can be clicked.
+          zIndex: 1001,
         }}
         className="flex flex-col items-center gap-1"
       >

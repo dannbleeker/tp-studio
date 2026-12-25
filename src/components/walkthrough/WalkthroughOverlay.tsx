@@ -7,6 +7,7 @@ import { validate } from '@/domain/validators';
 import { useFingerprintMemo } from '@/hooks/useFingerprintMemo';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useClrText } from '@/i18n/useClrText';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import { Button } from '../ui/Button';
@@ -152,6 +153,7 @@ function WalkthroughOverlayBody() {
             warningId={walkthrough.targetIds[walkthrough.index] ?? ''}
             liveWarnings={liveWarnings}
             onResolve={(id) => {
+              if (!guardWriteOrToast()) return;
               resolveWarning(id);
               walkthroughNext();
             }}

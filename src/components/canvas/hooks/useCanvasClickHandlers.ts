@@ -1,8 +1,9 @@
-import { type MouseEvent as ReactMouseEvent, useCallback } from 'react';
+import { type MouseEvent as ReactMouseEvent, useCallback, useRef } from 'react';
 import { findOverlappingEdgeIds } from '@/domain/dragSplice';
 import { guardWriteOrToast } from '@/services/browseLock';
 import { getCanvasInstance, getEdgeHitCandidates } from '@/services/canvasRef';
 import { useDocumentStore } from '@/store';
+import type { Selection } from '@/store/uiSlice/types';
 import type { AnyTPNode, TPEdge } from '../edges/flow-types';
 
 /**
@@ -20,17 +21,33 @@ const EDGE_PICK_TOLERANCE = 28;
  * (they fire on user clicks, not on render), so the hook itself doesn't
  * subscribe and the returned callbacks are stable.
  *
- * Plain / shift / ctrl clicks are NOT handled here — they fall through to
- * React Flow's own selection model, which `Canvas`'s `onSelectionChange`
- * mirrors into the store.
+ * Other plain / shift clicks are NOT handled here: `useCanvasSelection` folds
+ * React Flow's `select` changes into the store.
  */
 export const useCanvasClickHandlers = () => {
+  // React Flow selects the clicked element BEFORE it calls the click handlers, so
+  // a gesture about "what was selected" needs the selection from before the click.
+  // Called in the capture phase, ahead of React Flow.
+  const selectionBeforeClick = useRef<Selection>({ kind: 'none' });
+  const rememberSelection = useCallback(() => {
+    selectionBeforeClick.current = useDocumentStore.getState().selection;
+  }, []);
+
   // Alt+click an entity while exactly one OTHER entity is selected → create an
-  // edge from the selected source to the clicked target.
+  // edge from the selected source to the clicked target. A plain click on one
+  // card of a multi-selection narrows to it; React Flow leaves such a click alone.
   const onNodeClick = useCallback((e: ReactMouseEvent, n: AnyTPNode) => {
-    if (!e.altKey) return;
     const s = useDocumentStore.getState();
-    const cur = s.selection;
+    const cur = selectionBeforeClick.current;
+    if (!e.altKey) {
+      if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (cur.kind === 'entities' && cur.ids.length > 1 && cur.ids.some((id) => id === n.id)) {
+        s.selectEntity(n.id);
+      } else if (cur.kind === 'groups' && cur.ids.length > 1 && cur.ids.some((id) => id === n.id)) {
+        s.selectGroup(n.id);
+      }
+      return;
+    }
     if (cur.kind === 'entities' && cur.ids.length === 1 && cur.ids[0] && cur.ids[0] !== n.id) {
       if (guardWriteOrToast()) s.connect(cur.ids[0], n.id);
     }
@@ -59,8 +76,8 @@ export const useCanvasClickHandlers = () => {
       return;
     }
     // Overlapping-edge picker (#1): when the click lands within hit distance of
-    // 2+ edges, open a menu to choose which one instead of letting React Flow
-    // select whichever is topmost. A single hit falls through to RF selection.
+    // 2+ edges, open a menu to choose which one instead of keeping the topmost
+    // one React Flow just selected. A single hit falls through to RF selection.
     const inst = getCanvasInstance();
     if (!inst) return;
     const point = inst.screenToFlowPosition({ x: e.clientX, y: e.clientY });
@@ -71,6 +88,7 @@ export const useCanvasClickHandlers = () => {
     });
     if (hits.length >= 2) {
       e.stopPropagation();
+      s.select(selectionBeforeClick.current);
       s.openContextMenu({ kind: 'edge-picker', ids: hits }, e.clientX, e.clientY);
     }
   }, []);
@@ -95,5 +113,5 @@ export const useCanvasClickHandlers = () => {
     s.showInspector();
   }, []);
 
-  return { onNodeClick, onEdgeClick, onEdgeDoubleClick, onPaneClick };
+  return { rememberSelection, onNodeClick, onEdgeClick, onEdgeDoubleClick, onPaneClick };
 };

@@ -1,3 +1,4 @@
+import { entitiesOfBuiltin } from './graph';
 import { newDocumentId, newEdgeId, newEntityId } from './ids';
 import type { Edge, Entity, TPDocument } from './types';
 
@@ -18,8 +19,8 @@ import type { Edge, Entity, TPDocument } from './types';
  */
 export const spawnGoalTreeFromID = (sourceDoc: TPDocument): TPDocument => {
   const t = Date.now();
-  const ios = Object.values(sourceDoc.entities).filter((e) => e.type === 'intermediateObjective');
-  const sourceGoal = Object.values(sourceDoc.entities).find((e) => e.type === 'goal');
+  const ios = entitiesOfBuiltin(sourceDoc, 'intermediateObjective');
+  const sourceGoal = entitiesOfBuiltin(sourceDoc, 'goal')[0];
 
   let ann = 0;
   const entities: Entity[] = [];

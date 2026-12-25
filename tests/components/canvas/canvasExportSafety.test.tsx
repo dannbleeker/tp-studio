@@ -12,15 +12,13 @@ import { resetStoreForTest } from '@/store';
 /**
  * Export-XSS regression guard.
  *
- * The SVG and vector-PDF exports both snapshot the live canvas by handing the
- * `.react-flow__viewport` DOM to `html-to-image`'s `toSvg` (see
- * `services/exporters/image.ts` `exportSVG` and `services/exporters/pdfExport.ts`
- * `captureCanvasSvg`). `toSvg` wraps a *clone of that DOM* inside an SVG
- * `<foreignObject>`. When the resulting `.svg` is opened in a browser — or the
- * PDF capture is briefly attached to the live document for `svg2pdf` to walk —
- * any LIVE markup in that clone becomes live markup: a `<script>` or an
- * `onerror=` handler would execute. (This is the exact class of bug that bit the
- * sibling MindMap Studio, whose renderer re-injected node text as raw HTML.)
+ * The SVG export snapshots the live canvas by handing the `.react-flow__viewport`
+ * DOM to `html-to-image`'s `toSvg` (see `services/exporters/image.ts`
+ * `exportSVG`). `toSvg` wraps a *clone of that DOM* inside an SVG
+ * `<foreignObject>`. When the resulting `.svg` is opened in a browser, any LIVE
+ * markup in that clone becomes live markup: a `<script>` or an `onerror=`
+ * handler would execute. (This is the exact class of bug that bit the sibling
+ * MindMap Studio, whose renderer re-injected node text as raw HTML.)
  *
  * TP Studio is safe from it for one structural reason: the canvas renders all
  * user-controlled content as React children (text nodes — escaped) and React

@@ -135,3 +135,20 @@ describe('navigateCommands — re-layout', () => {
     }
   });
 });
+
+describe('navigateCommands — re-layout safety', () => {
+  it('leaves a hand-laid-out diagram (EC) where it is', async () => {
+    s().newDocument('ec');
+    const before = Object.values(s().doc.entities).map((e) => e.position);
+    await runCommand(findCommand(navigateCommands, 're-layout'));
+    expect(Object.values(s().doc.entities).map((e) => e.position)).toEqual(before);
+  });
+
+  it('unpins everything in one undo step', async () => {
+    const { entities } = seedChain(['X', 'Y']);
+    for (const e of entities) s().setEntityPosition(e.id, { x: 10, y: 10 });
+    const depth = s().past.length;
+    await runCommand(findCommand(navigateCommands, 're-layout'));
+    expect(s().past.length).toBe(depth + 1);
+  });
+});

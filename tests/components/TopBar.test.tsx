@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TopBar } from '@/components/toolbar/TopBar';
 import { resetStoreForTest, useDocumentStore } from '@/store';
@@ -57,5 +57,15 @@ describe('TopBar', () => {
   it('does NOT render the layout-mode dropdown in the topbar (it lives in the overflow)', () => {
     const { container } = render(<TopBar />);
     expect(container.querySelector('select[aria-label="Layout mode"]')).toBeNull();
+  });
+});
+
+describe('TopBar undo — Browse Lock', () => {
+  it('does not undo while locked', () => {
+    useDocumentStore.getState().addEntity({ type: 'effect', title: 'A' });
+    useDocumentStore.getState().setBrowseLocked(true);
+    render(<TopBar />);
+    fireEvent.click(screen.getAllByRole('button', { name: /undo/i })[0]!);
+    expect(Object.keys(useDocumentStore.getState().doc.entities)).toHaveLength(1);
   });
 });

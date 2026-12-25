@@ -89,3 +89,17 @@ describe('AnalysisJourneyDialog (§C)', () => {
     expect(s().journey?.manualDone).toContain('sustain');
   });
 });
+
+describe('AnalysisJourneyDialog — clearing the name', () => {
+  it('restores the kept name on blur', () => {
+    s().newDocument('crt');
+    s().openAnalysisJourney();
+    render(<AnalysisJourneyDialog />);
+    fireEvent.click(screen.getByRole('button', { name: /Start journey/ }));
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+    const name = input.value;
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe(name);
+  });
+});

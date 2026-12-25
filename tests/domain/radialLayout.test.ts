@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { patternById } from '@/domain/patterns';
 import { radialLayout } from '@/domain/radialLayout';
 
 const node = (id: string) => ({ id, width: 220, height: 72 });
@@ -154,5 +155,65 @@ describe('radialLayout', () => {
     expect(angDiff(angleFromApex('c1'), b2Angle)).toBeGreaterThan(
       angDiff(angleFromApex('c1'), b1Angle)
     );
+  });
+});
+
+describe('radialLayout — no overlapping cards', () => {
+  const overlaps = (positions: Record<string, { x: number; y: number }>): number => {
+    const all = Object.values(positions);
+    let n = 0;
+    all.forEach((a, i) => {
+      for (const b of all.slice(i + 1)) {
+        if (Math.abs(a.x - b.x) < 220 && Math.abs(a.y - b.y) < 72) n += 1;
+      }
+    });
+    return n;
+  };
+
+  it('grows the ring until 20 causes of one goal stop colliding', () => {
+    const causes = Array.from({ length: 20 }, (_, i) => `c${i}`);
+    const positions = radialLayout(
+      [node('goal'), ...causes.map(node)],
+      causes.map((id) => ({ sourceId: id, targetId: 'goal' }))
+    );
+    expect(overlaps(positions)).toBe(0);
+  });
+
+  it('separates consecutive rings when several sinks share the inner one', () => {
+    const positions = radialLayout(
+      [node('a'), node('b'), node('c'), node('d')],
+      [
+        { sourceId: 'c', targetId: 'a' },
+        { sourceId: 'd', targetId: 'b' },
+      ]
+    );
+    expect(overlaps(positions)).toBe(0);
+  });
+
+  it('leaves a diagram that already fits at the default radius', () => {
+    const positions = radialLayout(
+      [node('g'), node('a'), node('b')],
+      [
+        { sourceId: 'a', targetId: 'g' },
+        { sourceId: 'b', targetId: 'g' },
+      ]
+    );
+    const { g, a } = positions;
+    if (!g || !a) throw new Error('missing position');
+    expect(Math.hypot(a.x - g.x, a.y - g.y)).toBeCloseTo(280);
+  });
+});
+
+describe('radialLayout — shipped Interference Diagram patterns', () => {
+  it.each(['id-constraint-exploitation', 'id-strategy'])('%s has no overlapping cards', (id) => {
+    const doc = patternById(id)?.build();
+    if (!doc) throw new Error('pattern missing');
+    const positions = Object.values(
+      radialLayout(Object.keys(doc.entities).map(node), Object.values(doc.edges))
+    );
+    const overlapping = positions.filter((a, i) =>
+      positions.slice(i + 1).some((b) => Math.abs(a.x - b.x) < 220 && Math.abs(a.y - b.y) < 72)
+    );
+    expect(overlapping).toEqual([]);
   });
 });

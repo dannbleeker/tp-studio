@@ -9,7 +9,6 @@
  *   - AnnotationBadge: always renders with the given number
  *   - StepBadge: always renders with the given ordering
  *   - LocusPill: control → "C", influence → "I", external → "E", undefined → null
- *   - PinBadge: manual-layout diagrams (ec) → null; auto-layout diagrams → renders
  *   - ReachForwardBadge: count=1 (singular), count=N (plural) text + aria-label
  *   - ReachReverseBadge: count=1 (singular), count=N (plural) text + aria-label
  *   - StateBadge: 'unknown' → null; 'true' → T; 'false' → F; 'disputed' → ?
@@ -28,7 +27,6 @@ import {
   CommentCountBadge,
   EligibilityBadge,
   LocusPill,
-  PinBadge,
   ReachForwardBadge,
   ReachReverseBadge,
   StateBadge,
@@ -36,7 +34,7 @@ import {
 } from '@/components/canvas/nodes/TPNodeBadges';
 import type { EligibilityStatus } from '@/domain/actionEligibility';
 import { createEntity } from '@/domain/factory';
-import type { DiagramType, EntityState } from '@/domain/types';
+import type { EntityState } from '@/domain/types';
 import { resetStoreForTest, useDocumentStore } from '@/store';
 
 // guardWriteOrToast reads the store directly — mock so the
@@ -144,48 +142,6 @@ describe('LocusPill', () => {
     const { container } = render(<LocusPill spanOfControl="external" />);
     const pill = container.querySelector('[aria-label="Locus: external"]');
     expect(pill?.className).toMatch(/neutral/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// PinBadge
-// ---------------------------------------------------------------------------
-
-describe('PinBadge', () => {
-  it('renders the pin icon for an auto-layout diagram type (crt)', () => {
-    const { container } = render(<PinBadge diagramType={'crt' as DiagramType} />);
-    const badge = container.querySelector('[aria-label="Pinned position"]');
-    expect(badge).not.toBeNull();
-  });
-
-  it('renders for frt diagram type (auto-layout)', () => {
-    const { container } = render(<PinBadge diagramType={'frt' as DiagramType} />);
-    expect(container.querySelector('[aria-label="Pinned position"]')).not.toBeNull();
-  });
-
-  it('renders for tt diagram type (auto-layout)', () => {
-    const { container } = render(<PinBadge diagramType={'tt' as DiagramType} />);
-    expect(container.querySelector('[aria-label="Pinned position"]')).not.toBeNull();
-  });
-
-  it('renders nothing for ec diagram type (manual-layout)', () => {
-    const { container } = render(<PinBadge diagramType={'ec' as DiagramType} />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('sits at the corner by default (bottom-1.5, no lift)', () => {
-    const { container } = render(<PinBadge diagramType={'crt' as DiagramType} />);
-    const badge = container.querySelector('[aria-label="Pinned position"]');
-    expect(badge?.className).toMatch(/-bottom-1\.5/);
-    expect(badge?.className).not.toMatch(/(?<!-)bottom-5/);
-  });
-
-  it('lifts above the reverse-reach pill when stacked', () => {
-    const { container } = render(<PinBadge diagramType={'crt' as DiagramType} stacked />);
-    const badge = container.querySelector('[aria-label="Pinned position"]');
-    // Session 193 — de-collision: lifted to bottom-5, no longer the corner offset.
-    expect(badge?.className).toMatch(/bottom-5/);
-    expect(badge?.className).not.toMatch(/-bottom-1\.5/);
   });
 });
 

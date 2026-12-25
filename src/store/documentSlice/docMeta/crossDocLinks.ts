@@ -14,6 +14,7 @@ import { buildCoreCloudSeed, buildInjectionFRTSeed } from '@/domain/uShape';
 import { flushPersist } from '@/services/storage/persistDebounced';
 import { setActiveDoc } from '../../activeDoc';
 import { touch } from '../docMutate';
+import { withMissingLinks } from '../linkPrune';
 import type { DocMetaFactoryDeps } from './shared';
 
 export type CrossDocLinkActions = {
@@ -139,7 +140,8 @@ export function createCrossDocLinkActions({ get, set }: DocMetaFactoryDeps): Cro
         ...targetDoc,
         entities: {
           ...targetDoc.entities,
-          [targetEntityId]: { ...targetEntity, links: [...(targetEntity.links ?? []), mirrorLink] },
+          // The mirror can already be there: unlinking can't reach a closed tab.
+          [targetEntityId]: withMissingLinks(targetEntity, [mirrorLink]),
         },
       });
 

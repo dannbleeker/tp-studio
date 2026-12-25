@@ -31,7 +31,7 @@
     "Start",
     "General"
   ],
-  "reviewedThroughSession": 223,
+  "reviewedThroughSession": 225,
   "features": [
     {
       "id": "crt-diagram",
@@ -733,15 +733,6 @@
       "since": 50,
       "manual": true,
       "book": true,
-      "bookExample": false
-    },
-    {
-      "id": "canvas-pin",
-      "name": "Drag-to-pin on auto-layout",
-      "area": "Canvas",
-      "since": 63,
-      "manual": true,
-      "book": false,
       "bookExample": false
     },
     {
@@ -1583,7 +1574,7 @@
     },
     {
       "id": "export-vector-pdf",
-      "name": "Vector PDF export",
+      "name": "PDF export",
       "area": "Export",
       "since": 80,
       "manual": true,

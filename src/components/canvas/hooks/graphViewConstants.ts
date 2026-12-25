@@ -7,6 +7,7 @@
  */
 
 import { NODE_MIN_HEIGHT, NODE_WIDTH, ST_NODE_HEIGHT } from '@/domain/constants';
+import { customClassOf } from '@/domain/entityPalettes';
 import { isStNodeFormat } from '@/domain/graph';
 import type { Entity, TPDocument } from '@/domain/types';
 import type { AppMode } from '@/store/uiSlice/types';
@@ -194,7 +195,9 @@ export const entityRoutingSignature = (doc: TPDocument, opts?: NodeSizeOpts): st
 export const entityTypeSignature = (doc: TPDocument): string => {
   const parts: string[] = [];
   for (const id of Object.keys(doc.entities)) {
-    parts.push(`${id}:${doc.entities[id]?.type ?? ''}`);
+    const type = doc.entities[id]?.type ?? '';
+    // The walks also count custom classes standing in for those builtins.
+    parts.push(`${id}:${type}:${customClassOf(doc.customEntityClasses, type)?.supersetOf ?? ''}`);
   }
   return parts.join(';');
 };

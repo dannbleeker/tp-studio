@@ -241,7 +241,7 @@ export const analysisCommands: Command[] = [
       );
     },
   },
-  {
+  withWriteGuard({
     id: 'commit-speculation',
     label: 'Commit speculative states to the document',
     group: 'Review',
@@ -257,7 +257,7 @@ export const analysisCommands: Command[] = [
         n > 0 ? `Committed ${n} state change${n === 1 ? '' : 's'}.` : 'Speculation ended.'
       );
     },
-  },
+  }),
   {
     id: 'revert-speculation',
     label: 'Revert speculation (discard what-if)',

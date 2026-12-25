@@ -10,9 +10,9 @@ import {
 import type { DiagramType, EntityType } from '@/domain/types';
 import { useT } from '@/i18n/useT';
 import { guardWriteOrToast } from '@/services/browseLock';
-import { getCanvasInstance } from '@/services/canvasRef';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
+import { addEntityAtPoint } from './addEntityAtPoint';
 
 /**
  * Building Blocks rail — type-led entity creation. The entity *type* carries the
@@ -52,28 +52,18 @@ const ALL_BUILTINS = Object.keys(ENTITY_TYPE_META) as EntityType[];
 export function BlocksRail() {
   const t = useT();
   const br = t.blocksRail;
-  const {
-    diagramType,
-    customClasses,
-    edgePalette,
-    addEntity,
-    setEntityPosition,
-    collapsed,
-    setCollapsed,
-    openPatternLibrary,
-  } = useDocumentStore(
-    useShallow((s) => ({
-      diagramType: currentDoc(s).diagramType,
-      customClasses: currentDoc(s).customEntityClasses,
-      // Session 193 — rail swatches track the active colour palette.
-      edgePalette: s.edgePalette,
-      addEntity: s.addEntity,
-      setEntityPosition: s.setEntityPosition,
-      collapsed: s.blocksRailCollapsed,
-      setCollapsed: s.setBlocksRailCollapsed,
-      openPatternLibrary: s.openPatternLibrary,
-    }))
-  );
+  const { diagramType, customClasses, edgePalette, collapsed, setCollapsed, openPatternLibrary } =
+    useDocumentStore(
+      useShallow((s) => ({
+        diagramType: currentDoc(s).diagramType,
+        customClasses: currentDoc(s).customEntityClasses,
+        // Session 193 — rail swatches track the active colour palette.
+        edgePalette: s.edgePalette,
+        collapsed: s.blocksRailCollapsed,
+        setCollapsed: s.setBlocksRailCollapsed,
+        openPatternLibrary: s.openPatternLibrary,
+      }))
+    );
 
   // Types valid for this diagram (built-ins first, then custom classes).
   const active = paletteForDoc({ diagramType, customEntityClasses: customClasses });
@@ -83,17 +73,8 @@ export function BlocksRail() {
 
   const create = (type: string): void => {
     if (!guardWriteOrToast()) return;
-    const entity = addEntity({ type: type as EntityType, startEditing: true });
-    // Drop it at the current viewport centre. Auto-layout diagrams (CRT, FRT…)
-    // ignore entity.position — dagre owns placement — so this only moves the node
-    // on manual-layout diagrams (EC / freeform); it's harmless elsewhere.
-    const inst = getCanvasInstance();
-    if (inst) {
-      setEntityPosition(
-        entity.id,
-        inst.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
-      );
-    }
+    // At the viewport centre: there is no pointer position to honour.
+    addEntityAtPoint({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, type as EntityType);
   };
 
   if (collapsed) {

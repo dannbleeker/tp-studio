@@ -1,5 +1,8 @@
 import { defaultEntityType } from '@/domain/entityTypeMeta';
+import { createEdge, createEntity, defaultEdgeKind } from '@/domain/factory';
 import { type CaptureNode, flattenPreorder, type ParseResult } from '@/domain/quickCapture';
+import type { Edge, Entity, EntityId } from '@/domain/types';
+import { addBatch } from '@/services/editActiveDoc';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -25,48 +28,41 @@ export const applyQuickCapture = (
   if (result.total === 0) return { entities: 0, edges: 0 };
 
   const state = useDocumentStore.getState();
-  const type = defaultEntityType(currentDoc(state).diagramType);
+  const doc = currentDoc(state);
+  const type = defaultEntityType(doc.diagramType);
 
   // Map from the parsed-tree node reference to the freshly-minted entity id.
-  const idByNode = new Map<CaptureNode, string>();
-
-  let edgesCreated = 0;
+  const idByNode = new Map<CaptureNode, EntityId>();
   const flat = flattenPreorder(result.roots);
 
-  // Phase 1: create every entity. We don't use applyDocChange directly — the
-  // existing `addEntity` store action already handles annotation numbers,
-  // persistence, history, and selection cleanly.
+  // Assembled here and committed once (see `addBatch`).
+  const entities: Entity[] = [];
+  let annotationNumber = doc.nextAnnotationNumber;
   for (const { node } of flat) {
-    const entity = state.addEntity({ type, title: node.title });
+    const entity = createEntity({ type, title: node.title, annotationNumber: annotationNumber++ });
+    entities.push(entity);
     idByNode.set(node, entity.id);
   }
 
-  // Phase 2: connect parents to children + (optionally) attach roots.
+  // Connect parents to children + (optionally) attach roots. The children are
+  // brand new, so `connect`'s duplicate / self-loop guards cannot trigger; only
+  // a vanished anchor has to be checked.
+  const anchorId = attachToId ? doc.entities[attachToId]?.id : undefined;
+  const edges: Edge[] = [];
   for (const { node, parent } of flat) {
-    const childId = idByNode.get(node)!;
-    if (parent) {
-      const parentId = idByNode.get(parent);
-      if (parentId) {
-        const edge = state.connect(parentId, childId);
-        if (edge) edgesCreated += 1;
-      }
-    } else if (attachToId) {
-      const edge = state.connect(attachToId, childId);
-      if (edge) edgesCreated += 1;
-    }
+    const sourceId = parent ? idByNode.get(parent) : anchorId;
+    if (!sourceId) continue;
+    const edge = createEdge({
+      sourceId,
+      targetId: idByNode.get(node)!,
+      kind: defaultEdgeKind(doc.diagramType),
+    });
+    edges.push(edge);
   }
 
-  const allIds = [...idByNode.values()];
+  // Session 193: drop the whole capture into the selected group, else into the
+  // hoisted one. It ends up selected, so it can be grouped or deleted at once.
+  addBatch(entities, edges, attachToGroupId);
 
-  // Phase 3 (Session 193): drop the whole capture into the selected group.
-  if (attachToGroupId) {
-    for (const id of allIds) state.addToGroup(attachToGroupId, id);
-  }
-
-  // The last entity created became the active selection from `addEntity`.
-  // Replace with the freshly-pasted set so the user can immediately operate
-  // on the whole capture (e.g. Cmd+G to group, Delete to undo).
-  state.selectEntities(allIds);
-
-  return { entities: result.total, edges: edgesCreated };
+  return { entities: result.total, edges: edges.length };
 };

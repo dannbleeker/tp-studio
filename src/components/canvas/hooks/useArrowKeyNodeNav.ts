@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { incomingEdges, outgoingEdges } from '@/domain/graph';
 import type { TPDocument } from '@/domain/types';
 import { isEditableTarget, isInteractiveTarget } from '@/hooks/keyboardUtils';
+import { isDocumentKeyboardBlocked } from '@/hooks/useCanvasInteractionState';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -34,12 +35,11 @@ import { currentDoc } from '@/store/selectors';
  *     viewport-pan handler. RF doesn't pan when a node owns focus, so
  *     in practice the listener and RF don't compete; the capture
  *     phase is belt-and-suspenders.
- *   - Selection driven via `flow.setNodes` (same path
- *     `__TP_TEST__.selectNodeViaRF` uses) so the production
- *     `onSelectionChange` → store-mirror flow runs end-to-end.
+ *   - Selection goes to the store, which `useCanvasSelection` projects back
+ *     onto the nodes.
  *   - Focus moved by `el.focus()` on the target's `.react-flow__node`
- *     DOM element so the keyboard cursor follows the selection. RF's
- *     setNodes won't move focus by itself — selection ≠ focus.
+ *     DOM element so the keyboard cursor follows the selection —
+ *     selection ≠ focus.
  */
 
 type Direction = 'up' | 'down' | 'left' | 'right';
@@ -166,6 +166,10 @@ export const useArrowKeyNodeNav = (): void => {
       if (!direction) return;
       // Pass modifier-arrow combos through — global shortcuts may want them.
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (isDocumentKeyboardBlocked(useDocumentStore.getState(), e.target)) return;
+      // Presentation mode's arrows step through the reading order
+      // (`PresentationStepThrough`), not the geometry.
+      if (useDocumentStore.getState().appMode === 'presentation') return;
 
       // Resolve the entity to navigate FROM. Prefer the focused node wrapper
       // (Tab-driven keyboard nav); fall back to the store's single-entity
@@ -196,11 +200,6 @@ export const useArrowKeyNodeNav = (): void => {
 
       e.preventDefault();
       e.stopPropagation();
-      // Drive RF's own selection (its focus ring + the onSelectionChange
-      // mirror)…
-      flow.setNodes((nodes) => nodes.map((n) => ({ ...n, selected: n.id === targetId })));
-      // …and mirror to the store directly, so the selection lands even if RF's
-      // onSelectionChange round-trip is deferred (or absent under test).
       useDocumentStore.getState().selectEntity(targetId);
       // Move keyboard focus to the target node's wrapper.
       const targetEl = document.querySelector(`.react-flow__node[data-id="${targetId}"]`);
