@@ -18,7 +18,7 @@ import { resolveConnectEndTarget } from './resolveConnectEndTarget';
 /**
  * React Flow → store bridge for canvas mutations.
  *
- * Handles four streams:
+ * Handles three streams:
  *   - **Delete-on-remove** for `NodeChange` / `EdgeChange` with `type ===
  *     'remove'`. React Flow emits removals from keyboard delete, marquee
  *     delete, and edge prune cascades; each goes through the same lock
@@ -36,17 +36,9 @@ import { resolveConnectEndTarget } from './resolveConnectEndTarget';
  *     exactly one target handle per diagram type, so we don't need to
  *     pick a handle; the store action takes entity IDs and React Flow
  *     wires the edge to the right Position on render.
- *   - **Position-persist** for hand-positioned diagrams (`LAYOUT_STRATEGY`
- *     equals `'manual'`). React Flow streams `'position'` changes every
- *     frame during a drag; we forward them to `setEntityPosition`, which
- *     coalesces under `pos:<id>` so the 60fps stream collapses into a
- *     single undo entry per gesture. Auto-layout diagrams ignore the
- *     branch — their nodes are draggable client-side but the position
- *     never round-trips through state, so dagre wins on the next render.
+ * `position` changes belong to `useCardDrag`.
  *
- * `guardWriteOrToast()` runs per change rather than per batch — one
- * `changes` array can carry a removal cascade plus a position update, and
- * the lock gesture is per write.
+ * `guardWriteOrToast()` runs per change: the lock gesture is per write.
  */
 export const useGraphMutations = (): {
   onConnect: (c: Connection) => void;
@@ -58,25 +50,17 @@ export const useGraphMutations = (): {
   onEdgeMouseEnter: (event: unknown, edge: RFEdge) => void;
   onEdgeMouseLeave: (event: unknown, edge: RFEdge) => void;
 } => {
-  const {
-    connect,
-    reconnectEdge,
-    deleteEntity,
-    deleteEdge,
-    setEntityPosition,
-    addCoCauseToEdge,
-    showToast,
-  } = useDocumentStore(
-    useShallow((s) => ({
-      connect: s.connect,
-      reconnectEdge: s.reconnectEdge,
-      deleteEntity: s.deleteEntity,
-      deleteEdge: s.deleteEdge,
-      setEntityPosition: s.setEntityPosition,
-      addCoCauseToEdge: s.addCoCauseToEdge,
-      showToast: s.showToast,
-    }))
-  );
+  const { connect, reconnectEdge, deleteEntity, deleteEdge, addCoCauseToEdge, showToast } =
+    useDocumentStore(
+      useShallow((s) => ({
+        connect: s.connect,
+        reconnectEdge: s.reconnectEdge,
+        deleteEntity: s.deleteEntity,
+        deleteEdge: s.deleteEdge,
+        addCoCauseToEdge: s.addCoCauseToEdge,
+        showToast: s.showToast,
+      }))
+    );
 
   // Track the most recently hovered edge so a drag-from-handle that
   // releases over an edge body can detect "released on edge X" — React
@@ -260,34 +244,12 @@ export const useGraphMutations = (): {
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       for (const change of changes) {
-        if (change.type === 'remove') {
-          if (!guardWriteOrToast()) continue;
-          deleteEntity(change.id);
-          continue;
-        }
-        if (
-          change.type === 'position' &&
-          change.position &&
-          // Only persist when the drag has settled. React Flow tags each
-          // frame during a live drag with `dragging: true` and the final
-          // settle event with `dragging: false`. Streaming every frame
-          // would still be correct thanks to `setEntityPosition`'s coalesce
-          // key, but we avoid the per-frame store churn entirely.
-          change.dragging === false
-        ) {
-          // Position persistence is meaningful only for `manual` diagrams
-          // (Evaporating Cloud), where `useGraphPositions` reads
-          // `entity.position` directly. On `auto` diagrams dagre is
-          // authoritative (Goal #4) and any stored position is ignored.
-          // This branch is currently unreachable anyway — node dragging is
-          // disabled (`Canvas.tsx` `nodesDraggable={false}`) — kept for
-          // if/when EC drag-to-reposition is re-enabled.
-          if (!guardWriteOrToast()) continue;
-          setEntityPosition(change.id, change.position);
-        }
+        if (change.type !== 'remove') continue;
+        if (!guardWriteOrToast()) continue;
+        deleteEntity(change.id);
       }
     },
-    [deleteEntity, setEntityPosition]
+    [deleteEntity]
   );
 
   const onEdgesChange = useCallback(

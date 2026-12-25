@@ -37,8 +37,10 @@ overlayPinned(doc, projection, auto)  ← user-dragged positions win
   `'manual'` / `'radial'`. Auto runs dagre; manual reads pinned
   positions only (EC uses this); radial uses a separate
   `radialLayout.ts` algorithm.
-- **Pinning** — `entity.position` overrides whatever dagre computed.
-  The Session 136 `Re-layout diagram` palette command clears every
+- **Pinning** — `entity.position` overrides whatever dagre computed, on
+  Freeform only since Session 227 (`src/domain/handPlacement.ts`); the
+  logic trees ignore it.
+  The `Tidy up diagram` palette command (Session 136 `Re-layout diagram`) clears every
   pinned position so the user can reset to the auto-layout.
 - **Tuned constants (Session 136)** — `LAYOUT_RANK_SEPARATION` 80 → 60,
   `LAYOUT_NODE_SEPARATION` 40 → 32. Pulls entities closer together

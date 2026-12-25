@@ -420,8 +420,8 @@ export const getEntity = (doc: TPDocument, id: string): Entity | undefined =>
   doc.entities[id as EntityId];
 
 /**
- * Entities carrying a stored `Entity.position`. Only hand-positioned diagrams
- * (EC) draw from it; auto-layout ignores it, so the fingerprint is the reader.
+ * Entities carrying a stored `Entity.position`. EC and hand-placed
+ * Freeform cards draw from it; the logic trees ignore it.
  */
 // Session 135 / Perf #11 — WeakMap-cached on `doc.entities`: the layout key is
 // built on every render, and the immutable store gives a new reference exactly

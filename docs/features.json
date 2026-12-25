@@ -31,7 +31,7 @@
     "Start",
     "General"
   ],
-  "reviewedThroughSession": 225,
+  "reviewedThroughSession": 227,
   "features": [
     {
       "id": "crt-diagram",
@@ -952,6 +952,15 @@
       "bookExample": false
     },
     {
+      "id": "edit-drag-into-edge",
+      "name": "Alt+drag an entity into an edge",
+      "area": "Editing",
+      "since": 227,
+      "manual": true,
+      "book": true,
+      "bookExample": false
+    },
+    {
       "id": "edit-type-convert",
       "name": "Convert entity type",
       "area": "Editing",
@@ -1451,6 +1460,15 @@
       "name": "Auto-layout (dagre)",
       "area": "Layout",
       "since": 1,
+      "manual": true,
+      "book": true,
+      "bookExample": false
+    },
+    {
+      "id": "layout-hand-placement",
+      "name": "Hand-placed cards (Freeform)",
+      "area": "Layout",
+      "since": 227,
       "manual": true,
       "book": true,
       "bookExample": false

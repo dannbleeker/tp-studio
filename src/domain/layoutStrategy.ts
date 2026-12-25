@@ -6,13 +6,12 @@ import type { DiagramType } from './types';
  *
  * - `'auto'` — useGraphView runs dagre over the visible entity / collapsed-root
  *   set every time the layout fingerprint changes, and ignores `Entity.position`
- *   even if present. This is the only strategy for CRT, FRT, PRT, and TT
- *   today.
+ *   even if present. Freeform is the exception: hand-placed cards are laid over
+ *   the automatic result (see `handPlacement.ts`).
  * - `'manual'` — useGraphView skips dagre entirely and reads `Entity.position`
  *   for each entity, falling back to `{ x: 0, y: 0 }` for entities without
- *   one (e.g. a freshly added node before the user drags it). Evaporating
- *   Cloud (A1) will be the first diagram to use this; the box geometry IS
- *   the diagnostic, so auto-layout would erase the meaning.
+ *   one. Evaporating Cloud only; the box geometry IS the diagnostic, so
+ *   auto-layout would erase the meaning, and its cards can't be dragged.
  */
 export type LayoutStrategy = 'auto' | 'manual';
 
@@ -30,18 +29,16 @@ export const LAYOUT_STRATEGY: Record<DiagramType, LayoutStrategy> = {
   // Evaporating Cloud is the first manual-layout diagram. The 5-box A/B/C/D/D′
   // arrangement carries the diagnostic meaning of the conflict, so dagre
   // would erase it. The seed positions (see INITIAL_DOC_BY_DIAGRAM.ec) put
-  // the canonical layout on the canvas; drag-to-reposition persists via
-  // setEntityPosition.
+  // the canonical layout on the canvas.
   ec: 'manual',
   // FL-DT4: S&T trees are inherently hierarchical — strategies decompose
   // into tactics that decompose into sub-strategies. Auto-layout via
   // dagre gives the right visual default; per-doc layoutConfig can flip
   // the direction (TB tends to read better for S&T than BT).
   st: 'auto',
-  // FL-DT5: free-form diagrams use dagre auto-layout (Goal #4 — auto-layout
-  // is authoritative; stored positions are ignored). A future option could
-  // make `freeform` default to `manual` so every node is hand-placed; for
-  // now auto-layout is the cheapest path.
+  // FL-DT5: free-form diagrams start from dagre auto-layout, and a card the
+  // user drags keeps its own place on top of it (`handPlacement.ts`). Not
+  // `manual`: untouched cards must still lay themselves out.
   freeform: 'auto',
   // Session 134 / spec major gap #5 — NBR is a forward-causal tree
   // like FRT; auto-layout via dagre gives the right visual default
@@ -54,6 +51,11 @@ export const LAYOUT_STRATEGY: Record<DiagramType, LayoutStrategy> = {
   // but forced to the radial engine via FORCE_RADIAL below rather than dagre.
   id: 'auto',
 };
+
+/** Diagram types whose stored card positions (`Entity.position`) the user can see.
+ *  Anywhere else a stored position is a leftover nobody can see or change. */
+export const showsStoredPositions = (diagramType: DiagramType): boolean =>
+  LAYOUT_STRATEGY[diagramType] === 'manual' || diagramType === 'freeform';
 
 /**
  * Which sides of a node carry the source / target handles for this diagram

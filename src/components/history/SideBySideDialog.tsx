@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NODE_HALF_HEIGHT, NODE_HALF_WIDTH, NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
 import { structuralEntities } from '@/domain/graph';
+import { allowsHandPlacement, applyHandPlacement } from '@/domain/handPlacement';
 import {
   computeDetailedRevisionDiff,
   type DetailedRevisionDiff,
@@ -18,6 +19,36 @@ import { currentDoc } from '@/store/selectors';
 // the central `@/domain/constants` module so a tweak to NODE_WIDTH /
 // NODE_MIN_HEIGHT propagates here without manual sync.
 const PANEL_PAD = 50;
+
+const CARD_SIZE = { width: NODE_WIDTH, height: NODE_MIN_HEIGHT };
+
+type Positions = Record<string, { x: number; y: number }>;
+type PanelLayout = { positions: Positions; width: number; height: number };
+const EMPTY_LAYOUT: PanelLayout = { positions: {}, width: 0, height: 0 };
+
+/** Shift both layouts by the same amount, so that no card sits at a negative
+ *  coordinate, which a scroll container can't reach. A hand-placed card can. One
+ *  shared shift: a card nobody moved must sit at the same spot in both panels. */
+const fromSharedOrigin = (layouts: readonly Positions[]): PanelLayout[] => {
+  let minX = 0;
+  let minY = 0;
+  for (const p of layouts.flatMap((l) => Object.values(l))) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+  }
+  return layouts.map((layout) => {
+    const positions: Positions = {};
+    let width = 0;
+    let height = 0;
+    for (const [id, p] of Object.entries(layout)) {
+      const at = { x: p.x - minX, y: p.y - minY };
+      positions[id] = at;
+      width = Math.max(width, at.x + NODE_WIDTH);
+      height = Math.max(height, at.y + NODE_MIN_HEIGHT);
+    }
+    return { positions, width, height };
+  });
+};
 
 /**
  * H4 — side-by-side compare dialog. Two read-only panels render the
@@ -102,23 +133,78 @@ export function SideBySideDialog() {
           </button>
         </header>
         <div className="flex flex-1 overflow-hidden">
-          <Panel label="Snapshot" doc={rev.doc} diff={diff} sideKind="prev" />
-          <div className="w-px bg-neutral-200 dark:bg-neutral-800" aria-hidden />
-          <Panel label="Live" doc={liveDoc} diff={diff} sideKind="next" />
+          <Panels prev={rev.doc} next={liveDoc} diff={diff} />
         </div>
       </div>
     </dialog>
   );
 }
 
+/** Lays both documents out together, so they can share one origin. */
+function Panels({
+  prev,
+  next,
+  diff,
+}: {
+  prev: TPDocument;
+  next: TPDocument;
+  diff: DetailedRevisionDiff;
+}) {
+  // Session 81 — dagre is lazy-loaded; useGraphPositions and this dialog
+  // share the same dynamically-imported `@/domain/layout` chunk. The
+  // initial render shows empty panels for ~1 paint frame while the
+  // module loads; once it arrives, positions appear.
+  const [layouts, setLayouts] = useState<readonly PanelLayout[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const mod = await import('@/domain/layout');
+      if (cancelled) return;
+      const layOut = (doc: TPDocument): Positions => {
+        const { nodes, edges } = mod.docToLayoutModel(doc);
+        const auto = mod.computeLayout(nodes, edges, mod.layoutConfigToOptions(doc.layoutConfig));
+        return allowsHandPlacement(doc.diagramType, 'flow')
+          ? applyHandPlacement(doc, auto, () => CARD_SIZE)
+          : auto;
+      };
+      setLayouts(fromSharedOrigin([layOut(prev), layOut(next)]));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [prev, next]);
+
+  return (
+    <>
+      <Panel
+        label="Snapshot"
+        doc={prev}
+        layout={layouts[0] ?? EMPTY_LAYOUT}
+        diff={diff}
+        sideKind="prev"
+      />
+      <div className="w-px bg-neutral-200 dark:bg-neutral-800" aria-hidden />
+      <Panel
+        label="Live"
+        doc={next}
+        layout={layouts[1] ?? EMPTY_LAYOUT}
+        diff={diff}
+        sideKind="next"
+      />
+    </>
+  );
+}
+
 function Panel({
   label,
   doc,
+  layout,
   diff,
   sideKind,
 }: {
   label: string;
   doc: TPDocument;
+  layout: PanelLayout;
   diff: DetailedRevisionDiff;
   /** Which side of the diff this panel represents. The snapshot side
    *  shows removed-not-added entities (entities that existed in `prev`);
@@ -126,36 +212,6 @@ function Panel({
   sideKind: 'prev' | 'next';
 }) {
   const entities = useMemo(() => structuralEntities(doc), [doc]);
-  // Session 81 — dagre is lazy-loaded; useGraphPositions and this panel
-  // share the same dynamically-imported `@/domain/layout` chunk. The
-  // initial render shows an empty panel for ~1 paint frame while the
-  // module loads; once it arrives, positions appear.
-  const [layout, setLayout] = useState<{
-    positions: Record<string, { x: number; y: number }>;
-    width: number;
-    height: number;
-  }>({ positions: {}, width: 0, height: 0 });
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const mod = await import('@/domain/layout');
-      if (cancelled) return;
-      const opts = mod.layoutConfigToOptions(doc.layoutConfig);
-      const { nodes, edges } = mod.docToLayoutModel(doc);
-      const positions = mod.computeLayout(nodes, edges, opts);
-      let maxX = 0;
-      let maxY = 0;
-      for (const p of Object.values(positions)) {
-        if (p.x + NODE_WIDTH > maxX) maxX = p.x + NODE_WIDTH;
-        if (p.y + NODE_MIN_HEIGHT > maxY) maxY = p.y + NODE_MIN_HEIGHT;
-      }
-      if (cancelled) return;
-      setLayout({ positions, width: maxX, height: maxY });
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [doc]);
 
   return (
     <div className="relative flex-1 overflow-auto">

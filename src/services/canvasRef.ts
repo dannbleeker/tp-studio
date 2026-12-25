@@ -47,10 +47,26 @@ export const getHoveredJunctor = (): HoveredJunctor | null => hoveredJunctor;
 export const getSelectedEdges = (): TPEdge[] =>
   cached?.getEdges().filter((e) => e.selected === true) ?? [];
 
+const PATH_SAMPLES = 16;
+
+/** Points along an edge's rendered path. The SVG lives inside the viewport
+ *  transform, so its own coordinates are flow space. `null` without a layout
+ *  engine (tests) or before the edge has painted. */
+const sampleDrawnPath = (path: SVGPathElement | null | undefined): Point[] | null => {
+  if (typeof path?.getTotalLength !== 'function') return null;
+  const length = path.getTotalLength();
+  if (!(length > 0)) return null;
+  return Array.from({ length: PATH_SAMPLES + 1 }, (_, i) => {
+    const { x, y } = path.getPointAtLength((length * i) / PATH_SAMPLES);
+    return { x, y };
+  });
+};
+
 /**
  * Flow-space hit geometry for every rendered edge — its smart-routed polyline
- * (`data.route.waypoints`) when present, else a straight line between its source
- * and target node centres. The canvas edge-picker (#1) hit-tests a click against
+ * (`data.route.waypoints`) when present, else points along the curve on screen
+ * (junctor arrows, radial view, direct routing), else a straight line between its
+ * source and target node centres. The canvas edge-picker (#1) hit-tests a click against
  * these to enumerate overlapping edges. Empty when the instance isn't ready.
  */
 export const getEdgeHitCandidates = (): { id: string; points: Point[] }[] => {
@@ -61,11 +77,22 @@ export const getEdgeHitCandidates = (): { id: string; points: Point[] }[] => {
     const h = n.measured?.height ?? n.height ?? 0;
     centerById.set(n.id, { x: n.position.x + w / 2, y: n.position.y + h / 2 });
   }
+  const wrappers = new Map<string | undefined, HTMLElement>();
+  for (const el of document.querySelectorAll<HTMLElement>('.react-flow__edge')) {
+    wrappers.set(el.dataset.id, el);
+  }
+  const drawnPathOf = (id: string) =>
+    wrappers.get(id)?.querySelector<SVGPathElement>('path.react-flow__edge-path');
   const out: { id: string; points: Point[] }[] = [];
   for (const e of cached.getEdges()) {
     const waypoints = e.data?.route?.waypoints;
     if (waypoints && waypoints.length >= 2) {
       out.push({ id: e.id, points: waypoints.map((p) => ({ x: p.x, y: p.y })) });
+      continue;
+    }
+    const drawn = sampleDrawnPath(drawnPathOf(e.id));
+    if (drawn) {
+      out.push({ id: e.id, points: drawn });
       continue;
     }
     const s = centerById.get(e.source);

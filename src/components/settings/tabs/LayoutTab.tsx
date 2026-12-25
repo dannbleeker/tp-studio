@@ -132,9 +132,8 @@ export function LayoutTab() {
         </>
       ) : (
         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-          This diagram uses hand-positioned layout — drag entities directly on the canvas to
-          reposition them. The Direction / Compactness / Bias knobs only apply to auto-layout
-          diagrams (CRT, FRT, PRT, TT).
+          The boxes of an Evaporating Cloud have fixed places. The Direction / Compactness / Bias
+          knobs only apply to diagrams that lay themselves out, which is every other type.
         </p>
       )}
     </Section>

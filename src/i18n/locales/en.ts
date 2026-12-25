@@ -691,6 +691,14 @@ export const en = {
         label: 'Alt-click target to connect from selection',
         gesture: 'Alt + click target',
       },
+      moveCard: {
+        label: 'Move a card by hand (Freeform)',
+        gesture: 'Drag the card',
+      },
+      spliceCard: {
+        label: 'Put a card in the middle of an arrow',
+        gesture: 'Alt + drag the card onto the arrow',
+      },
       rename: {
         label: 'Rename an entity',
         gesture: 'Double-click the entity',

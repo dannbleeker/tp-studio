@@ -24,7 +24,7 @@ export const buildPatternFreeformBufferedTodo = (): TPDocument => {
     position: { x: 40, y: 150 },
   });
   const taskR2 = buildEntity('effect', "Unblock a teammate's pull request (10 min)", t, 3, {
-    position: { x: 40, y: 230 },
+    position: { x: 40, y: 250 },
   });
 
   const noteYellow = buildEntity('note', 'YELLOW — later today: important, not urgent', t, 4, {
@@ -34,7 +34,7 @@ export const buildPatternFreeformBufferedTodo = (): TPDocument => {
     position: { x: 380, y: 150 },
   });
   const taskY2 = buildEntity('effect', 'Work through the design feedback (30 min)', t, 6, {
-    position: { x: 380, y: 230 },
+    position: { x: 380, y: 250 },
   });
 
   const noteGreen = buildEntity('note', 'GREEN — end of day / optional: nice-to-have', t, 7, {
@@ -44,7 +44,7 @@ export const buildPatternFreeformBufferedTodo = (): TPDocument => {
     position: { x: 720, y: 150 },
   });
   const taskG2 = buildEntity('effect', 'Read the industry newsletter (10 min)', t, 9, {
-    position: { x: 720, y: 230 },
+    position: { x: 720, y: 250 },
   });
 
   const noteRule = buildEntity(
@@ -52,7 +52,7 @@ export const buildPatternFreeformBufferedTodo = (): TPDocument => {
     'Buffer rule: as red clears — or Murphy strikes — pull the next yellow up into red.',
     t,
     10,
-    { position: { x: 380, y: 340 } }
+    { position: { x: 380, y: 370 } }
   );
 
   const entities = [

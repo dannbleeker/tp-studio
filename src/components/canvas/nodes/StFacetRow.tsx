@@ -111,7 +111,7 @@ export function StFacetRow({
             }
           }}
           aria-label={`Edit ${label} facet`}
-          className="flex-1 resize-none rounded-sm border border-accent-300 bg-white px-1 py-0 text-[10px] text-neutral-900 leading-tight outline-hidden focus:border-accent-500 focus:ring-1 focus:ring-accent-400 dark:border-accent-700 dark:bg-neutral-950 dark:text-neutral-100"
+          className="nodrag flex-1 resize-none rounded-sm border border-accent-300 bg-white px-1 py-0 text-[10px] text-neutral-900 leading-tight outline-hidden focus:border-accent-500 focus:ring-1 focus:ring-accent-400 dark:border-accent-700 dark:bg-neutral-950 dark:text-neutral-100"
         />
       ) : (
         <button

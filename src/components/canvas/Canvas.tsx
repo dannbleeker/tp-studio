@@ -31,8 +31,8 @@ import { TPEdge } from './edges/TPEdge';
 import { useArrowKeyNodeNav } from './hooks/useArrowKeyNodeNav';
 import { useCanvasClickHandlers } from './hooks/useCanvasClickHandlers';
 import { useCanvasContextMenuHandlers } from './hooks/useCanvasContextMenuHandlers';
-import { useCanvasDragHandlers } from './hooks/useCanvasDragHandlers';
 import { useCanvasSelection } from './hooks/useCanvasSelection';
+import { DRAG_THRESHOLD_PX, useCardDrag } from './hooks/useCardDrag';
 import { useCloudEvaporation } from './hooks/useCloudEvaporation';
 import { useGraphMutations } from './hooks/useGraphMutations';
 import { useGraphView } from './hooks/useGraphView';
@@ -67,6 +67,16 @@ const CreationWizardPanel = lazy(() =>
   import('./wizards/CreationWizardPanel').then((m) => ({ default: m.CreationWizardPanel }))
 );
 
+/** React Flow refuses to pan from a card that can be dragged, whatever the mouse
+ *  button. Its check reads a class on the card; the class is off just while the
+ *  press is handled, so a right-button drag pans from anywhere. */
+const letRightDragPan = (target: Element): void => {
+  const card = target.closest('.react-flow__node.nopan');
+  if (!card) return;
+  card.classList.remove('nopan');
+  setTimeout(() => card.classList.add('nopan'), 0);
+};
+
 const nodeTypes = {
   tp: TPNode,
   tpAssumption: TPAssumptionNode,
@@ -79,6 +89,9 @@ const edgeTypes = { tp: TPEdge };
 // function literals on every `CanvasInner` render. A new identity each
 // render makes React Flow + MiniMap treat them as changed; module-scope
 // constants are stable for the component's lifetime.
+/** React Flow announces "moved selected node" for an arrow key on a draggable
+ *  card. Here those keys walk to the next card and move nothing. */
+const ARIA_LABELS = { 'node.a11yDescription.ariaLiveMessage': () => '' };
 const FIT_VIEW_OPTIONS = { padding: 0.4, maxZoom: 1.2 };
 // Colour minimap thumbnails by entity type (its stripe colour) so the minimap
 // is a semantic map, not a field of identical grey dots. Groups keep the indigo
@@ -108,13 +121,24 @@ function CanvasInner() {
   const { nodes: rawNodes, edges: rawEdges } = useGraphView(doc);
   const dimmed = useSearchDimming(doc, rawNodes, rawEdges);
   const {
-    nodes,
-    edges,
+    nodes: settledNodes,
+    edges: settledEdges,
     onNodeSelectChanges,
     onEdgeSelectChanges,
     onSelectionStart,
     onSelectionEnd,
   } = useCanvasSelection(dimmed.nodes, dimmed.edges);
+  // Last in the chain: a drag frame must not re-run layout, routing or dimming.
+  const {
+    nodes,
+    edges,
+    nodesDraggable,
+    dragging,
+    onNodeDragStart,
+    onNodeDragChanges,
+    onNodeDrag,
+    onNodeDragStop,
+  } = useCardDrag(doc, settledNodes, settledEdges);
   // Session 193 — minimap thumbnails honour the active colour palette. Memoized
   // on the (rarely-changing) palette so the function ref stays stable.
   const edgePalette = useDocumentStore((s) => s.edgePalette);
@@ -132,9 +156,10 @@ function CanvasInner() {
   const onNodesChange = useCallback(
     (changes: NodeChange<AnyTPNode>[]) => {
       onNodeSelectChanges(changes);
+      onNodeDragChanges(changes);
       onNodeMutations(changes);
     },
-    [onNodeSelectChanges, onNodeMutations]
+    [onNodeSelectChanges, onNodeDragChanges, onNodeMutations]
   );
   const onEdgesChange = useCallback(
     (changes: EdgeChange<TPEdgeType>[]) => {
@@ -145,7 +170,6 @@ function CanvasInner() {
   );
   const { rememberSelection, onNodeClick, onEdgeClick, onEdgeDoubleClick, onPaneClick } =
     useCanvasClickHandlers();
-  const { onNodeDrag, onNodeDragStop } = useCanvasDragHandlers(doc, nodes);
   const { onNodeContextMenu, onEdgeContextMenu, onPaneContextMenu } =
     useCanvasContextMenuHandlers();
   // Touch long-press → context menu (mouse keeps React Flow's right-click path).
@@ -216,6 +240,9 @@ function CanvasInner() {
           window.getSelection()?.removeAllRanges();
         }
       }}
+      onMouseDownCapture={(e) => {
+        if (e.button === 2) letRightDragPan(e.target as Element);
+      }}
       onPointerDown={longPress.onPointerDown}
       onPointerMove={longPress.onPointerMove}
       onPointerUp={longPress.onPointerUp}
@@ -252,8 +279,9 @@ function CanvasInner() {
         reconnectRadius={24}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        // The Alt-drag-to-splice gestures (per-frame highlight + the drop
-        // splice) live in `useCanvasDragHandlers` (unit-tested there).
+        // Dragging cards (hand placement, Alt-drag into an arrow) lives in
+        // `useCardDrag`.
+        onNodeDragStart={onNodeDragStart}
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         // TOC-reading direct-manipulation: track hovered edge during a
@@ -292,7 +320,17 @@ function CanvasInner() {
         // power-user default.
         selectionOnDrag={!locked && !isCoarse}
         panOnDrag={locked || isCoarse ? [0, 1, 2] : [1, 2]}
-        nodesDraggable={false}
+        nodesDraggable={nodesDraggable}
+        // Off between drags: React Flow never stops the scroll it started if the
+        // card disappears (Delete) while it is held at the canvas edge.
+        autoPanOnNodeDrag={dragging}
+        ariaLabelConfig={ARIA_LABELS}
+        // Moving a card is not selecting it: the inspector would slide in under
+        // the pointer halfway through the drag.
+        selectNodesOnDrag={false}
+        nodeDragThreshold={DRAG_THRESHOLD_PX}
+        // Same slack for the click, or an unsteady press would do nothing at all.
+        nodeClickDistance={DRAG_THRESHOLD_PX}
         nodesConnectable={!locked}
         // Goal #2 — raise React Flow's 20px snap-to-handle window so a
         // connection released NEAR a target handle still lands on it.

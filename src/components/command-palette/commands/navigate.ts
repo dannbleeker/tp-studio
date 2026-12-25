@@ -4,6 +4,7 @@ import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import type { EntityId } from '@/domain/types';
 import { getCanvasInstance } from '@/services/canvasRef';
 import { prefersReducedMotion } from '@/services/prefersReducedMotion';
+import { tidyUp } from '@/services/tidyUp';
 import { currentDoc } from '@/store/selectors';
 import type { Command } from './types';
 
@@ -118,12 +119,11 @@ export const navigateCommands: Command[] = [
   {
     // Session 136 — explicit user-triggered relayout. The auto-layout
     // already fires on every structural edit (see `useGraphPositions` +
-    // `fingerprint.ts`) and ignores stored positions; this drops any left over
-    // from an import or a generated tree, in one undo step, then fits the view.
-    // Browse Lock does NOT block this — it's a view operation the user
-    // explicitly asked for.
+    // `fingerprint.ts`); this drops the stored positions in one undo step
+    // (hand-placed Freeform cards, leftovers from an import), then fits the
+    // view. Browse Lock is handled in `tidyUp`.
     id: 're-layout',
-    label: 'Re-layout diagram',
+    label: 'Tidy up diagram (automatic layout)',
     group: 'View',
     run: (s) => {
       // Manual-layout diagrams (EC) have no auto-layout to fall back on:
@@ -132,12 +132,7 @@ export const navigateCommands: Command[] = [
         s.showToast('info', 'This diagram is laid out by hand — there is no auto-layout to apply.');
         return;
       }
-      s.clearAllEntityPositions();
-      // Give the auto-layout effect a tick to recompute, then fit.
-      setTimeout(() => {
-        const inst = getCanvasInstance();
-        inst?.fitView({ padding: 0.4, maxZoom: 1.2, duration: prefersReducedMotion() ? 0 : 200 });
-      }, 50);
+      tidyUp();
     },
   },
 ];

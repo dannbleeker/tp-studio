@@ -1,14 +1,12 @@
-import type { Edge, Entity } from '@/domain/types';
 import type { Point } from './edgeGeometry';
 
 /**
  * Session 83 — geometry helpers for the drag-to-splice gesture.
  *
- * Given a drop point (in canvas coordinates) and a set of edges with
- * known endpoint positions, find the edge whose centerline runs closest
- * to the drop point. Used by `Canvas`'s `onNodeDragStop` handler: when
- * the user Alt-drops an entity, we ask "is this entity close enough to
- * an edge body to splice into it?"
+ * Given a drop point (in canvas coordinates) and the drawn polylines of
+ * the edges, find the edge that runs closest to the drop point. Used by
+ * `useCardDrag`: when the user Alt-drops an entity, we ask "is this entity
+ * close enough to an edge body to splice into it?"
  *
  * Pulled into its own module so the math is unit-testable without
  * mounting React Flow.
@@ -48,50 +46,36 @@ export const pointToSegmentDistanceSq = (p: Point, a: Point, b: Point): number =
   return dxp * dxp + dyp * dyp;
 };
 
-export type EdgeCandidate = {
-  edgeId: string;
-  /** Squared distance from the drop point to the edge centerline. */
-  distanceSq: number;
+type EdgePolyline = { id: string; points: readonly Point[] };
+
+/** Squared distance from `p` to the nearest segment of a polyline. */
+const polylineDistanceSq = (p: Point, points: readonly Point[]): number => {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (a && b) best = Math.min(best, pointToSegmentDistanceSq(p, a, b));
+  }
+  return best;
 };
 
 /**
- * Find the edge whose centerline runs closest to `point` AND is within
- * `tolerance` pixels of it. Returns `null` if no edge qualifies.
- *
- * Edges whose endpoints reference an entity that's the dragged entity
- * itself are filtered out — splicing into one of your own edges is a
- * no-op (the store action rejects it anyway, but excluding here saves
- * a needless cache miss and avoids confusing visual feedback).
- *
- * Exported for direct test coverage.
+ * The id of the edge whose drawn polyline runs closest to `point`, or `null`
+ * when none is within `tolerance`. The caller leaves out edges that can't take
+ * the card (its own, bundled ones).
  */
 export const findSpliceTargetEdge = (opts: {
   point: Point;
-  draggedEntityId: string;
-  // Session 105 — `readonly` so callers can pass the cached
-  // `edgesArray(doc)` result without a cast. The function doesn't
-  // mutate the array.
-  edges: readonly Edge[];
-  entityPositions: Record<string, Point>;
-  /** Maximum centerline-distance in canvas coords. ~30 is a reasonable
-   *  default for the standard node-width / font-size combo. */
+  candidates: readonly EdgePolyline[];
   tolerance: number;
-}): EdgeCandidate | null => {
-  const { point, draggedEntityId, edges, entityPositions, tolerance } = opts;
-  const toleranceSq = tolerance * tolerance;
-  let best: EdgeCandidate | null = null;
-  for (const edge of edges) {
-    if (edge.sourceId === draggedEntityId || edge.targetId === draggedEntityId) continue;
-    const a = entityPositions[edge.sourceId];
-    const b = entityPositions[edge.targetId];
-    if (!a || !b) continue;
-    const distSq = pointToSegmentDistanceSq(point, a, b);
-    if (distSq > toleranceSq) continue;
-    if (best === null || distSq < best.distanceSq) {
-      best = { edgeId: edge.id, distanceSq: distSq };
-    }
+}): string | null => {
+  let best: { id: string; distanceSq: number } | null = null;
+  for (const { id, points } of opts.candidates) {
+    const distanceSq = polylineDistanceSq(opts.point, points);
+    if (distanceSq > opts.tolerance * opts.tolerance) continue;
+    if (best === null || distanceSq < best.distanceSq) best = { id, distanceSq };
   }
-  return best;
+  return best?.id ?? null;
 };
 
 /**
@@ -106,25 +90,11 @@ export const findSpliceTargetEdge = (opts: {
  */
 export const findOverlappingEdgeIds = (opts: {
   point: Point;
-  candidates: ReadonlyArray<{ id: string; points: readonly Point[] }>;
+  candidates: readonly EdgePolyline[];
   tolerance: number;
 }): string[] => {
   const toleranceSq = opts.tolerance * opts.tolerance;
-  const hits: string[] = [];
-  for (const candidate of opts.candidates) {
-    const { points } = candidate;
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      if (a && b && pointToSegmentDistanceSq(opts.point, a, b) <= toleranceSq) {
-        hits.push(candidate.id);
-        break;
-      }
-    }
-  }
-  return hits;
+  return opts.candidates
+    .filter(({ points }) => polylineDistanceSq(opts.point, points) <= toleranceSq)
+    .map(({ id }) => id);
 };
-
-/** Marker re-export so the canvas wiring doesn't need to know about the
- * geometry helpers individually. */
-export type { Entity };

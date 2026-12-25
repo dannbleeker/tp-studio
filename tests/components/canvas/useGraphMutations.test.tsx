@@ -208,30 +208,12 @@ describe('useGraphMutations — onNodesChange', () => {
     expect(s().doc.entities[e.id]).toBeUndefined();
   });
 
-  it('persists position on a settled drag (dragging: false)', () => {
+  it('leaves position changes alone: a drop is committed by useCardDrag', () => {
     const e = seedEntity('to-drag');
     const { result } = renderHook(() => useGraphMutations());
+    // What React Flow's own arrow-key nudge proposes.
     result.current.onNodesChange([
-      {
-        id: e.id,
-        type: 'position',
-        position: { x: 123, y: 456 },
-        dragging: false,
-      },
-    ] as never);
-    expect(s().doc.entities[e.id]?.position).toEqual({ x: 123, y: 456 });
-  });
-
-  it('does NOT persist position during a live drag (dragging: true)', () => {
-    const e = seedEntity('still-dragging');
-    const { result } = renderHook(() => useGraphMutations());
-    result.current.onNodesChange([
-      {
-        id: e.id,
-        type: 'position',
-        position: { x: 99, y: 99 },
-        dragging: true,
-      },
+      { id: e.id, type: 'position', position: { x: 123, y: 456 }, dragging: false },
     ] as never);
     expect(s().doc.entities[e.id]?.position).toBeUndefined();
   });

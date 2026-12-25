@@ -7,9 +7,9 @@ import { currentDoc } from '@/store/selectors';
 
 /**
  * Add an entity (by default of the diagram's usual type) where the user pointed, and start
- * editing it. Only manual-layout diagrams (EC) honour `Entity.position`: without
- * one there, every new card lands at the origin on top of the last. Auto-layout
- * diagrams let dagre place it.
+ * editing it. On a manual-layout diagram (EC) it needs a stored position: without
+ * one, every new card lands at the origin on top of the last. Everywhere else the
+ * layout engine places it, in Freeform too until the user drags it.
  */
 export const addEntityAtPoint = (
   screenPoint: { x: number; y: number } | null,

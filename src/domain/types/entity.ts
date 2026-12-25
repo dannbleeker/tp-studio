@@ -272,10 +272,9 @@ export type Entity = {
    *  JSON when empty. */
   need?: string;
   workingAssumption?: string;
-  /** Hand-positioned coordinate for diagrams whose `LayoutStrategy` is
-   *  `'manual'` (Evaporating Cloud will be the first user). For `'auto'`
-   *  diagrams (CRT / FRT / PRT / TT today) the field is ignored — dagre owns
-   *  layout there — so persisting a position has no visible effect. The
+  /** Stored coordinate: every box of an Evaporating Cloud, and the cards a
+   *  user placed by hand in a Freeform diagram (`handPlacement.ts`). All other
+   *  diagram types ignore it, since the layout engine owns their layout. The
    *  field exists at the entity level rather than a per-document map so
    *  copy/paste, JSON export, and Flying Logic round-trips carry it
    *  alongside the rest of the entity's data without extra plumbing. */

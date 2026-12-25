@@ -1,7 +1,9 @@
 import { nanoid } from 'nanoid';
+import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { customClassOf } from '@/domain/entityPalettes';
 import { createEdge, createEntity } from '@/domain/factory';
 import { newGroupId } from '@/domain/ids';
+import { showsStoredPositions } from '@/domain/layoutStrategy';
 import type { CustomEntityClass, Edge, Entity, Group, GroupId, TPDocument } from '@/domain/types';
 import { editActiveDoc } from '@/services/editActiveDoc';
 import { useDocumentStore } from '@/store';
@@ -19,15 +21,40 @@ type ClipboardPayload = {
 let buffer: ClipboardPayload | null = null;
 
 /**
- * Diagonal offset (px) applied to each pasted / duplicated copy so it doesn't
- * land exactly on top of its source. Repeated pastes of the SAME clipboard fan
- * out down-right via a cascade counter (reset on every fresh copy), so Ctrl+V,
- * Ctrl+V, Ctrl+V produces a visible stagger instead of one hidden stack. Only
- * affects manual-layout diagrams (EC / freeform / S&T) where the stored
- * `position` is honoured; auto-layout diagrams let dagre place the copies.
+ * Diagonal offset (px) between a card and its pasted / duplicated copy, so the
+ * copy doesn't land exactly on top. Only affects diagrams that draw stored
+ * positions (the Cloud, hand-placed Freeform cards); elsewhere the layout engine
+ * places the copies.
  */
 const PASTE_STEP = 32;
-let pasteCascade = 0;
+/** Beyond this many copies on one diagonal, let them stack. */
+const MAX_PASTE_STEPS = 200;
+
+/** The first diagonal offset where no copy hides exactly behind a card that is
+ *  already there, so repeated pastes and duplicates fan out. */
+const freeOffset = (doc: TPDocument, copies: readonly Entity[]): number => {
+  const key = (p: { x: number; y: number }, by: number) =>
+    `${Math.round(p.x + by)},${Math.round(p.y + by)}`;
+  const taken = new Set(
+    Object.values(doc.entities).flatMap((e) => (e.position ? [key(e.position, 0)] : []))
+  );
+  let steps = 1;
+  while (
+    steps < MAX_PASTE_STEPS &&
+    copies.some((e) => e.position && taken.has(key(e.position, PASTE_STEP * steps)))
+  ) {
+    steps += 1;
+  }
+  return PASTE_STEP * steps;
+};
+
+/** Forget a position that its own diagram doesn't show: in a Freeform diagram it
+ *  would pin the copy to a spot the user never chose. */
+const withoutHiddenPosition = (source: TPDocument, entity: Entity): Entity => {
+  if (!entity.position || showsStoredPositions(source.diagramType)) return entity;
+  const { position: _hidden, ...rest } = entity;
+  return rest;
+};
 
 /**
  * Snapshot the current entity multi-selection (and the edges entirely inside
@@ -43,7 +70,10 @@ const payloadFromSelection = (): ClipboardPayload | null => {
   if (ids.length === 0) return null;
   const idSet = new Set(ids);
   const doc = currentDoc(state);
-  const entities = ids.map((id) => doc.entities[id]).filter((e): e is Entity => e !== undefined);
+  const entities = ids
+    .map((id) => doc.entities[id])
+    .filter((e): e is Entity => e !== undefined)
+    .map((e) => withoutHiddenPosition(doc, e));
   if (entities.length === 0) return null;
   const edges = Object.values(doc.edges).filter(
     (e) => idSet.has(e.sourceId) && idSet.has(e.targetId)
@@ -60,13 +90,11 @@ const payloadFromSelection = (): ClipboardPayload | null => {
  * Copy the current entity multi-selection (and the edges entirely inside it)
  * to a module-scoped buffer. Returns the number of entities captured — 0
  * means "nothing to do" so the caller can decide whether to swallow the key.
- * A fresh copy resets the paste cascade so the first paste offsets one step.
  */
 export const copySelection = (): number => {
   const payload = payloadFromSelection();
   if (!payload) return 0;
   buffer = payload;
-  pasteCascade = 0;
   return payload.entities.length;
 };
 
@@ -86,17 +114,18 @@ export const cutSelection = (): number => {
 type PasteResult = { ok: true; entities: number; edges: number } | { ok: false };
 
 /**
- * Splice a payload's entities + edges into the active document at a diagonal
- * `offset` (px, applied to any hand-positioned coordinate). Mints fresh IDs
+ * Splice a payload's entities + edges into the active document, any stored
+ * position moved a diagonal step or more (`freeOffset`). Mints fresh IDs
  * for every entity, remaps edge endpoints, and gives each copy the next
  * annotation number. Junctor group ids and cross-entity binding fields are
  * dropped so the doc stays consistent. One history step; selects the copies.
  * Shared by `pasteClipboard` and `duplicateSelection`.
  */
-const cloneIntoDoc = (payload: ClipboardPayload, offset: number): PasteResult => {
+const cloneIntoDoc = (payload: ClipboardPayload): PasteResult => {
   const state = useDocumentStore.getState();
   const doc = currentDoc(state);
   const startAnnotation = doc.nextAnnotationNumber;
+  const offset = freeOffset(doc, payload.entities);
 
   // Mint new entities, preserve the per-entity id mapping for edge remap.
   const idMap = new Map<string, string>();
@@ -130,10 +159,8 @@ const cloneIntoDoc = (payload: ClipboardPayload, offset: number): PasteResult =>
     } = src;
     const next: Entity = {
       ...carried,
-      // Offset the hand-positioned coordinate so the copy is visible rather
-      // than stacked exactly on the source (manual-layout diagrams only; the
-      // conditional spread keeps exactOptionalPropertyTypes happy — never
-      // assign `position: undefined`).
+      // The conditional spread keeps exactOptionalPropertyTypes happy — never
+      // assign `position: undefined`.
       ...(carried.position
         ? { position: { x: carried.position.x + offset, y: carried.position.y + offset } }
         : {}),
@@ -213,17 +240,15 @@ const cloneIntoDoc = (payload: ClipboardPayload, offset: number): PasteResult =>
  * at non-copied entities are dropped — the doc stays consistent.
  *
  * Pasting twice produces two independent copies because the IDs are minted
- * each call; each successive paste of the same buffer offsets one step further
- * so repeated pastes fan out instead of stacking on one spot.
+ * each call; repeated pastes fan out instead of stacking on one spot.
  */
 export const pasteClipboard = (): PasteResult => {
   if (!buffer || buffer.entities.length === 0) return { ok: false };
-  pasteCascade += 1;
-  return cloneIntoDoc(buffer, PASTE_STEP * pasteCascade);
+  return cloneIntoDoc(buffer);
 };
 
 /**
- * Duplicate the current entity selection in place (offset one step). Unlike
+ * Duplicate the current entity selection next to itself. Unlike
  * copy-then-paste this does NOT touch the shared clipboard buffer — a
  * duplicate never clobbers what the user previously copied. Returns
  * `{ ok: false }` when there's no non-empty entity selection.
@@ -231,7 +256,7 @@ export const pasteClipboard = (): PasteResult => {
 export const duplicateSelection = (): PasteResult => {
   const payload = payloadFromSelection();
   if (!payload) return { ok: false };
-  return cloneIntoDoc(payload, PASTE_STEP);
+  return cloneIntoDoc(payload);
 };
 
 /**
@@ -242,8 +267,7 @@ export const duplicateSelection = (): PasteResult => {
  * pattern is a complete, self-consistent subgraph, so its AND/OR/XOR logic and
  * groups are carried over with FRESH ids (remapped so they never collide with
  * the host doc's). Entities get fresh ids + continuing annotation numbers, and
- * a small diagonal offset keeps hand-positioned (manual-layout) diagrams from
- * landing exactly on existing content. One history step; selects the insert.
+ * cards with a stored position land clear of the ones already there. One history step; selects the insert.
  *
  * Cross-binding / singleton entity fields (`ecSlot`, `links`, `coreProblem`,
  * `importedFrom`) are dropped for the same reason paste drops them — they refer
@@ -251,13 +275,49 @@ export const duplicateSelection = (): PasteResult => {
  */
 const MERGE_OFFSET = 48;
 
+type Box = { left: number; top: number; right: number; bottom: number };
+
+const boundsOf = (entities: readonly Entity[]): Box | null => {
+  const box: Box = {
+    left: Number.POSITIVE_INFINITY,
+    top: Number.POSITIVE_INFINITY,
+    right: Number.NEGATIVE_INFINITY,
+    bottom: Number.NEGATIVE_INFINITY,
+  };
+  for (const { position: p } of entities) {
+    if (!p) continue;
+    box.left = Math.min(box.left, p.x);
+    box.top = Math.min(box.top, p.y);
+    box.right = Math.max(box.right, p.x + NODE_WIDTH);
+    box.bottom = Math.max(box.bottom, p.y + NODE_MIN_HEIGHT);
+  }
+  return box.left <= box.right ? box : null;
+};
+
+/** How far to move an inserted diagram: a small step, or below everything placed
+ *  so far if it would land on it. */
+const mergeOffset = (doc: TPDocument, incoming: readonly Entity[]): { x: number; y: number } => {
+  const here = boundsOf(Object.values(doc.entities));
+  const added = boundsOf(incoming);
+  const step = { x: MERGE_OFFSET, y: MERGE_OFFSET };
+  if (!here || !added || !showsStoredPositions(doc.diagramType)) return step;
+  const apart =
+    added.left + step.x > here.right ||
+    added.right + step.x < here.left ||
+    added.top + step.y > here.bottom ||
+    added.bottom + step.y < here.top;
+  return apart ? step : { x: 0, y: here.bottom + MERGE_OFFSET - added.top };
+};
+
 export const mergeDocIntoActive = (source: TPDocument): { entities: number; edges: number } => {
   const state = useDocumentStore.getState();
   const doc = currentDoc(state);
   const startAnnotation = doc.nextAnnotationNumber;
 
   const idMap = new Map<string, string>();
-  const newEntities: Entity[] = Object.values(source.entities).map((src, i) => {
+  const incoming = Object.values(source.entities).map((e) => withoutHiddenPosition(source, e));
+  const offset = mergeOffset(doc, incoming);
+  const newEntities: Entity[] = incoming.map((src, i) => {
     const minted = createEntity({
       type: src.type,
       title: src.title,
@@ -279,8 +339,8 @@ export const mergeDocIntoActive = (source: TPDocument): { entities: number; edge
       ...(carried.position
         ? {
             position: {
-              x: carried.position.x + MERGE_OFFSET,
-              y: carried.position.y + MERGE_OFFSET,
+              x: carried.position.x + offset.x,
+              y: carried.position.y + offset.y,
             },
           }
         : {}),
@@ -398,7 +458,6 @@ export const mergeDocIntoActive = (source: TPDocument): { entities: number; edge
 /** Test seam — clears the in-memory clipboard. */
 export const __clearClipboardForTest = (): void => {
   buffer = null;
-  pasteCascade = 0;
 };
 // Session 86 (#5) — dropped the dead `__getClipboardForTest` peek helper.
 // No test ever called it (the live clipboard tests assert via the public

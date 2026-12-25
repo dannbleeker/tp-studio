@@ -401,8 +401,9 @@ body {
 }
 
 /* The frame React Flow leaves over a finished marquee is a drag handle for the
- * group. Nodes aren't draggable here, so all it did was swallow the next click
- * or right-click on the cards beneath it. The ring already marks them. */
+ * group. It swallows the next click or right-click on the cards beneath it, and
+ * it isn't needed: dragging any one of the selected cards moves them all. The
+ * ring already marks them. */
 .react-flow__nodesselection {
   display: none;
 }
@@ -433,9 +434,10 @@ body {
   transition: opacity var(--duration-quick) ease-out;
 }
 
-/* Disable the transition during interactive dragging if we ever
- * enable it. Without this, dragged nodes would lag visibly. */
+/* No transition while dragging, or the card would lag behind the pointer. See-
+ * through, because the arrow it is about to go into lies right under it. */
 .react-flow__node.dragging {
+  opacity: 0.8;
   transition: none;
 }
 
