@@ -2,17 +2,14 @@
 /**
  * Session 84 — Claude Code `PreToolUse` hook for the Bash tool.
  *
- * Fires before every Bash tool call. When the command is a
- * `git commit` or `git push origin main`, we run a fast gate first:
+ * Fires before every Bash tool call and gates two git commands:
  *
- *   - `git commit` → `tsc --noEmit` + `biome check`. Exits 2 (block)
- *     if either fails. Vitest is NOT run here — too slow for an
- *     every-commit gate. The session-end workflow + the explicit
- *     `/session-end` slash command run the full suite.
- *   - `git push origin main` → require a recent successful
- *     `pnpm test:e2e`-equivalent locally OR an explicit override via
- *     `CLAUDE_SKIP_PUSH_GATE=1`. (Locally this just checks `git status`
- *     is clean — the real safety net is the post-push CI watcher.)
+ *   - `git commit` → `tsc --noEmit` + `biome check`. Vitest is NOT run
+ *     here, it is too slow for an every-commit gate. `/session-end` runs
+ *     the full suite.
+ *   - `git push` → `vite build` must succeed.
+ *
+ * A command line that does both gets both gates.
  *
  * The hook reads JSON on stdin: `{ tool_name: "Bash", tool_input: { command, ... } }`.
  * Exit 0  = allow.
@@ -48,113 +45,106 @@ const readStdin = () => {
   }
 };
 
-const main = () => {
-  const raw = readStdin();
-  let payload;
-  try {
-    payload = JSON.parse(raw);
-  } catch {
-    // No JSON on stdin — not a real hook invocation. Allow.
-    process.exit(0);
-  }
-  if (payload.tool_name !== 'Bash') process.exit(0);
-  const cmd = String(payload.tool_input?.command ?? '');
-
-  // ── git commit gate ────────────────────────────────────────────
-  if (/(^|[^a-zA-Z0-9_-])git\s+commit/.test(cmd)) {
-    if (process.env.CLAUDE_SKIP_COMMIT_GATE === '1') process.exit(0);
-    const failures = [];
-    try {
-      execSync(`${TSC} --noEmit`, {
-        cwd: PROJECT_ROOT,
-        stdio: 'pipe',
-      });
-    } catch (err) {
-      const tail = String(err.stdout ?? '') + String(err.stderr ?? '');
-      failures.push(`tsc --noEmit failed:\n${tail.slice(-2000)}`);
-    }
-    try {
-      // SCOPED to `src tests`, matching package.json's `lint` script and what
-      // CI actually runs. Unscoped, this walked the whole repo including
-      // `public/` — and the moment the Stats workflow started committing a
-      // generated `public/dashboard.html`, the hook blocked EVERY commit over
-      // lint findings in a file CI never checks. A gate that fails on something
-      // CI passes isn't a gate, it's a detour: the only way through is
-      // CLAUDE_SKIP_COMMIT_GATE=1, which switches off the tsc check too.
-      execSync(`${BIOME} check src tests`, {
-        cwd: PROJECT_ROOT,
-        stdio: 'pipe',
-      });
-    } catch (err) {
-      const tail = String(err.stdout ?? '') + String(err.stderr ?? '');
-      failures.push(`biome check failed:\n${tail.slice(-2000)}`);
-    }
-    if (failures.length > 0) {
-      process.stderr.write(
-        `pre-commit gate failed.\n\n${failures.join('\n\n')}\n\nFix the issues above, or set CLAUDE_SKIP_COMMIT_GATE=1 for an explicit bypass.\n`
-      );
-      process.exit(2);
-    }
-    process.exit(0);
-  }
-
-  // ── git push origin main gate ──────────────────────────────────
-  if (/(^|[^a-zA-Z0-9_-])git\s+push\b.*origin\b.*main/.test(cmd)) {
-    if (process.env.CLAUDE_SKIP_PUSH_GATE === '1') process.exit(0);
-
-    // Soft gate #1: warn if the working tree has uncommitted changes.
-    // The commit gate handled tsc + biome already; this is a reminder
-    // that anything uncommitted won't be pushed.
-    try {
-      const status = execSync('git status --porcelain', {
-        cwd: PROJECT_ROOT,
-        encoding: 'utf8',
-      });
-      if (status.trim().length > 0) {
-        process.stderr.write(
-          `pre-push warning: working tree has uncommitted changes:\n${status}\nPushing only the committed state. Continuing.\n`
-        );
-        // Warn-only; don't block.
-      }
-    } catch {
-      // git status itself failed — odd; let the push attempt proceed.
-    }
-
-    // Session 100 — hard gate: `vite build` must succeed before push.
-    //
-    // The commit gate runs `tsc --noEmit` on every commit, but that
-    // doesn't catch:
-    //   * Local-vs-CI tsc divergences (e.g. `@types/node` resolving
-    //     locally but not on CI). Session 99 lost a CI round-trip on
-    //     a `node:fs` import that local tsc silently accepted; CI's
-    //     `pnpm build` step would have failed sooner.
-    //   * Rollup / vite-plugin failures, bundle-emit issues,
-    //     manualChunks regressions, PWA precache config errors —
-    //     none of which `tsc` sees on its own.
-    //
-    // `vite build` is ~15 s on this project. Acceptable cost for a
-    // gate that fires 1–2× per session. The bundle-size budget is
-    // a separate downstream check (`scripts/check-bundle-size.mjs`)
-    // run by the `/session-end` workflow; we don't duplicate it here.
-    //
-    // Set `CLAUDE_SKIP_PUSH_GATE=1` to bypass (useful for emergency
-    // hotfixes where CI is the canonical signal anyway).
-    try {
-      execSync(`${VITE} build`, {
-        cwd: PROJECT_ROOT,
-        stdio: 'pipe',
-      });
-    } catch (err) {
-      const tail = String(err.stdout ?? '') + String(err.stderr ?? '');
-      process.stderr.write(
-        `pre-push gate failed: \`vite build\` errored.\n\n${tail.slice(-3000)}\n\nFix the build (or set CLAUDE_SKIP_PUSH_GATE=1 to bypass) before pushing.\n`
-      );
-      process.exit(2);
-    }
-    process.exit(0);
-  }
-
-  process.exit(0);
+/**
+ * Matches `git <subcommand>` anywhere in a command line, including after global
+ * options (`git -C dir commit`, `git -c key="a b" push`), a path to the binary,
+ * or inside `bash -c "…"` and `$(…)`. The subcommand has to come straight after
+ * git's own options, so `git stash push` and `git log commit` don't count.
+ *
+ * It reads text, not shell grammar, so a commit message that mentions
+ * `git push` also triggers. That costs one extra check; a missed command costs
+ * the gate.
+ */
+const gitSubcommand = (name) => {
+  const value = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'])+`;
+  const withValue = String.raw`(?:-[Cc]|--(?:git-dir|work-tree|namespace|super-prefix|config-env))\s+${value}`;
+  const option = `(?:${withValue}|-${value})`;
+  return new RegExp(
+    String.raw`(?:^|[^\w-])git(?:\.exe)?["']?\s+(?:${option}\s+)*${name}(?![\w-])`,
+    'i'
+  );
 };
 
-main();
+const COMMIT = gitSubcommand('commit');
+const PUSH = gitSubcommand('push');
+
+/** Which gates a Bash command line needs. */
+const gatesFor = (command) => {
+  // A backslash at the end of a line continues it.
+  const line = command.replace(/\\\r?\n/g, ' ');
+  return { commit: COMMIT.test(line), push: PUSH.test(line) };
+};
+
+/** Runs a check; returns its output tail when it fails, null when it passes. */
+const failureOf = (command, tailLength) => {
+  try {
+    execSync(command, { cwd: PROJECT_ROOT, stdio: 'pipe' });
+    return null;
+  } catch (err) {
+    return (String(err.stdout ?? '') + String(err.stderr ?? '')).slice(-tailLength);
+  }
+};
+
+const block = (message) => {
+  process.stderr.write(message);
+  process.exit(2);
+};
+
+const commitGate = () => {
+  const failures = [];
+  const types = failureOf(`${TSC} --noEmit`, 2000);
+  if (types !== null) failures.push(`tsc --noEmit failed:\n${types}`);
+  // SCOPED to `src tests`, matching package.json's `lint` script and what
+  // CI actually runs. Unscoped, this walked the whole repo including
+  // `public/` — and the moment the Stats workflow started committing a
+  // generated `public/dashboard.html`, the hook blocked EVERY commit over
+  // lint findings in a file CI never checks. A gate that fails on something
+  // CI passes isn't a gate, it's a detour: the only way through is
+  // CLAUDE_SKIP_COMMIT_GATE=1, which switches off the tsc check too.
+  const lint = failureOf(`${BIOME} check src tests`, 2000);
+  if (lint !== null) failures.push(`biome check failed:\n${lint}`);
+  if (failures.length > 0) {
+    block(
+      `pre-commit gate failed.\n\n${failures.join('\n\n')}\n\nFix the issues above, or set CLAUDE_SKIP_COMMIT_GATE=1 for an explicit bypass.\n`
+    );
+  }
+};
+
+/**
+ * Session 100 — `vite build` must succeed before a push. The commit gate's
+ * `tsc --noEmit` doesn't see Rollup and plugin failures, manualChunks
+ * regressions or PWA precache errors, and Session 99 lost a CI round-trip to
+ * one. The bundle budget stays in `/session-end`.
+ *
+ * Every push is gated, not only `git push origin main`. A bare `git push` goes
+ * wherever the current branch points, and `git checkout main && git push` only
+ * lands on main after this hook has already run, so the target can't be read
+ * reliably up front.
+ */
+const pushGate = () => {
+  const build = failureOf(`${VITE} build`, 3000);
+  if (build !== null) {
+    block(
+      `pre-push gate failed: \`vite build\` errored.\n\n${build}\n\nFix the build (or set CLAUDE_SKIP_PUSH_GATE=1 to bypass) before pushing.\n`
+    );
+  }
+};
+
+const main = () => {
+  let payload;
+  try {
+    payload = JSON.parse(readStdin());
+  } catch {
+    // No JSON on stdin — not a real hook invocation. Allow.
+    return;
+  }
+  if (payload.tool_name !== 'Bash') return;
+  const gates = gatesFor(String(payload.tool_input?.command ?? ''));
+  if (gates.commit && process.env.CLAUDE_SKIP_COMMIT_GATE !== '1') commitGate();
+  if (gates.push && process.env.CLAUDE_SKIP_PUSH_GATE !== '1') pushGate();
+};
+
+// Required by the test for `gatesFor`; only run the gate as a script.
+if (require.main === module) main();
+
+module.exports = { gatesFor };

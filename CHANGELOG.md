@@ -5,6 +5,17 @@ Reverse chronological. Entries are grouped by build session, not by release — 
 > **Sessions 1–149 live in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)** — same format,
 > split out in Session 211 so this file opens on current history. Nothing was edited in the move.
 
+## Session 226: parse5 advisory fixed at the source, and a commit hook without holes
+
+- **`parse5` 8.0.1 to 8.1.1** (GHSA-wp8c-jm64-5g84, high, denial of service). Tests only, through jsdom, never
+  shipped in the app. jsdom already allows `^8.0.1`, so the lockfile entry was simply old: refreshed in place, with
+  no override to remember to remove. `pnpm audit` reports nothing.
+- **The commit and push hook can no longer be stepped around by accident** (`.claude/hooks/pre-bash-gate.cjs`).
+  `git commit … && git push` in one command skipped the build check; `git -C … commit` and a bare `git push`
+  skipped the hook. Both gates now run when both commands are present, git's own options are understood, and
+  every push is built first, because the hook can't know which branch a push will end on.
+  `tests/scripts/preBashGate.test.ts` lists the command forms.
+
 ## Session 225: ten-round bug hunt and security review
 
 Whole app, workflows and scripts, in rounds: hunt, reproduce, fix, add a test, repeat until a round found no

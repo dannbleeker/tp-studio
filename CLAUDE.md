@@ -82,7 +82,7 @@ Run via the **`/session-end`** command, which encodes this without freelancing:
 
 Also at session end: **prune `NEXT_STEPS.md`** — delete any item that shipped this session (it now lives in CHANGELOG). Keep only genuinely-open items + the reference tail. Don't ask; just do it.
 
-A `PreToolUse` hook (`.claude/hooks/pre-bash-gate.cjs`) already blocks `git commit` unless tsc+biome pass and `git push origin main` unless `vite build` passes. **`/gate`** runs the whole gate on demand mid-session (no commit).
+A `PreToolUse` hook (`.claude/hooks/pre-bash-gate.cjs`) already blocks `git commit` unless tsc+biome pass and every `git push` unless `vite build` passes, also when both are in one command line. **`/gate`** runs the whole gate on demand mid-session (no commit).
 
 ## Project tooling (in `.claude/`)
 
