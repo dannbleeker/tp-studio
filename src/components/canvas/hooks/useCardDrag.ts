@@ -1,4 +1,4 @@
-import { type Node, type NodeChange, useKeyPress } from '@xyflow/react';
+import type { Node, NodeChange } from '@xyflow/react';
 import {
   type MouseEvent as ReactMouseEvent,
   useCallback,
@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { findSpliceTargetEdge } from '@/domain/dragSplice';
+import { sideBezierSegment } from '@/domain/edgeRouting';
+import { selectEdgeSides } from '@/domain/edgeSides';
 import { allowsHandPlacement } from '@/domain/handPlacement';
 import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
 import type { TPDocument } from '@/domain/types';
@@ -18,6 +20,7 @@ import { getEdgeHitCandidates } from '@/services/canvasRef';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import type { AnyTPNode, TPEdge } from '../edges/flow-types';
+import { useHeldKeys } from './useHeldKeys';
 
 /** How close (flow units) a card's centre must come to an arrow to go into it. */
 const SPLICE_TOLERANCE = 40;
@@ -83,8 +86,28 @@ const spliceCard = (
   );
 };
 
-/** Draw the dragged cards at the pointer. Their arrows drop the routed path,
- *  which was computed for the old spot, and follow live until the drop. */
+const boxOf = (n: AnyTPNode) => ({
+  ...n.position,
+  width: n.width ?? NODE_WIDTH,
+  height: n.height ?? NODE_MIN_HEIGHT,
+});
+
+/** The plain curve between two cards. Going round other cards waits for the drop:
+ *  the router is too slow to run on every pointer move. */
+const directRoute = (source: AnyTPNode, target: AnyTPNode) => {
+  const s = selectEdgeSides({
+    sourceBox: boxOf(source),
+    targetBox: boxOf(target),
+    axis: 'vertical',
+    obstacles: [],
+  });
+  return {
+    d: sideBezierSegment(s.sourceAnchor, s.sourceSide, s.targetAnchor, s.targetSide),
+    waypoints: [s.sourceAnchor, s.targetAnchor],
+  };
+};
+
+/** Draw the dragged cards at the pointer, with their routed arrows following. */
 export const overlayDrag = (
   nodes: AnyTPNode[],
   edges: TPEdge[],
@@ -92,16 +115,19 @@ export const overlayDrag = (
 ): { nodes: AnyTPNode[]; edges: TPEdge[] } => {
   if (!drag) return { nodes, edges };
   const moved = (id: string) => Object.hasOwn(drag, id);
+  const drawn = nodes.map((n) => {
+    const position = moved(n.id) ? drag[n.id] : undefined;
+    // Above its neighbours, so it stays in sight while it crosses them.
+    return position ? { ...n, position, dragging: true, zIndex: 1 } : n;
+  });
+  const byId = new Map(drawn.map((n) => [n.id, n]));
   return {
-    nodes: nodes.map((n) => {
-      const position = moved(n.id) ? drag[n.id] : undefined;
-      // Above its neighbours, so it stays in sight while it crosses them.
-      return position ? { ...n, position, dragging: true, zIndex: 1 } : n;
-    }),
+    nodes: drawn,
     edges: edges.map((e) => {
       if (!e.data?.route || !(moved(e.source) || moved(e.target))) return e;
-      const { route: _stale, ...data } = e.data;
-      return { ...e, data };
+      const [source, target] = [byId.get(e.source), byId.get(e.target)];
+      if (!source || !target) return e;
+      return { ...e, data: { ...e.data, route: directRoute(source, target) } };
     }),
   };
 };
@@ -125,9 +151,8 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
   const layoutMode = useDocumentStore((s) => s.layoutMode);
   const locked = useDocumentStore((s) => s.browseLocked);
   const isCoarse = useIsCoarsePointer();
-  const altHeld = useKeyPress('Alt');
   // Space + drag pans, also when it starts on a card.
-  const spaceHeld = useKeyPress('Space');
+  const { alt: altHeld, space: spaceHeld } = useHeldKeys();
   const [drag, setDrag] = useState<DragPositions | null>(null);
 
   const canDrag = !locked && !isCoarse && LAYOUT_STRATEGY[doc.diagramType] !== 'manual';
@@ -152,7 +177,9 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
     []
   );
 
+  const lastDrag = useRef<{ card: Node; cards: Node[] } | null>(null);
   const endDrag = useCallback(() => {
+    lastDrag.current = null;
     setDrag(null);
     useDocumentStore.getState().setSpliceTargetEdge(null);
   }, []);
@@ -207,14 +234,25 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
     return spliceTargetFor(live, card as AnyTPNode, drawnEdges.current);
   }, []);
 
-  const onNodeDrag = useCallback(
-    (e: ReactMouseEvent, card: Node, cards: Node[]) => {
+  // Light up the arrow a drop would go into. Alt can go down or up while the
+  // pointer rests, so `lastDrag` is kept to look again.
+  const highlight = useCallback(
+    (alt: boolean) => {
+      if (!lastDrag.current || !inDragDoc()) return;
+      const { card, cards } = lastDrag.current;
       const s = useDocumentStore.getState();
-      if (!inDragDoc()) return;
-      const target = e.altKey && cards.length === 1 ? spliceTarget(currentDoc(s), card) : null;
-      s.setSpliceTargetEdge(target);
+      s.setSpliceTargetEdge(alt && cards.length === 1 ? spliceTarget(currentDoc(s), card) : null);
     },
     [inDragDoc, spliceTarget]
+  );
+  useEffect(() => highlight(altHeld), [highlight, altHeld]);
+
+  const onNodeDrag = useCallback(
+    (e: ReactMouseEvent, card: Node, cards: Node[]) => {
+      lastDrag.current = { card, cards };
+      highlight(e.altKey);
+    },
+    [highlight]
   );
 
   const onNodeDragStop = useCallback(
@@ -243,6 +281,7 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
     edges,
     nodesDraggable,
     dragging,
+    spaceHeld,
     onNodeDragStart,
     onNodeDragChanges,
     onNodeDrag,

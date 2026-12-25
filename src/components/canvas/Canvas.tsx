@@ -134,6 +134,7 @@ function CanvasInner() {
     edges,
     nodesDraggable,
     dragging,
+    spaceHeld,
     onNodeDragStart,
     onNodeDragChanges,
     onNodeDrag,
@@ -319,7 +320,11 @@ function CanvasInner() {
         // (`selectionOnDrag`) and pan is on middle/right — the desktop
         // power-user default.
         selectionOnDrag={!locked && !isCoarse}
-        panOnDrag={locked || isCoarse ? [0, 1, 2] : [1, 2]}
+        panOnDrag={spaceHeld || (locked || isCoarse ? [0, 1, 2] : [1, 2])}
+        // Space pans (above, and scrolling too). React Flow's own detection misses
+        // it at times; see `useHeldKeys`.
+        panActivationKeyCode={null}
+        panOnScroll={spaceHeld}
         nodesDraggable={nodesDraggable}
         // Off between drags: React Flow never stops the scroll it started if the
         // card disappears (Delete) while it is held at the canvas edge.

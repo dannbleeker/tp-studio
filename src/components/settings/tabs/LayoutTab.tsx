@@ -133,7 +133,7 @@ export function LayoutTab() {
       ) : (
         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
           The boxes of an Evaporating Cloud have fixed places. The Direction / Compactness / Bias
-          knobs only apply to diagrams that lay themselves out, which is every other type.
+          knobs only apply to the trees and to Freeform, which lay themselves out.
         </p>
       )}
     </Section>

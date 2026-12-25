@@ -41,7 +41,7 @@
 
 ## Layout (per-document)
 
-Unlike the other tabs, these settings live **on the current document**, and only apply to auto-laid-out diagrams (all but the Evaporating Cloud). The Evaporating Cloud, whose boxes keep their places, shows an explanatory note instead.
+Unlike the other tabs, these settings live **on the current document**, and only apply to auto-laid-out diagrams (all but the Evaporating Cloud and the Interference Diagram). The Evaporating Cloud, whose boxes keep their places, shows an explanatory note instead.
 
 | Setting | Default | What it does |
 | --- | --- | --- |

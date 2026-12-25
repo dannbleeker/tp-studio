@@ -10,6 +10,8 @@ import { resetStoreForTest, useDocumentStore } from '@/store';
 import { seedEntity } from '../../helpers/seedDoc';
 
 const s = () => useDocumentStore.getState();
+const press = (type: 'keydown' | 'keyup', init: KeyboardEventInit, on: EventTarget = document) =>
+  act(() => void on.dispatchEvent(new KeyboardEvent(type, { bubbles: true, ...init })));
 const evt = (altKey = false) => ({ altKey }) as unknown as ReactMouseEvent;
 const rfNode = (id: string, x: number, y: number): AnyTPNode =>
   ({
@@ -54,7 +56,7 @@ describe('useCardDrag — when a card can be dragged', () => {
     expect(setup('freeform').result.current.nodesDraggable).toBe(true);
     const crt = setup('crt').result;
     expect(crt.current.nodesDraggable).toBe(false);
-    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' })));
+    press('keydown', { key: 'Alt', altKey: true });
     expect(crt.current.nodesDraggable).toBe(true);
     expect(setup('ec').result.current.nodesDraggable).toBe(false);
   });
@@ -70,21 +72,41 @@ describe('useCardDrag — when a card can be dragged', () => {
     expect(result.current.nodesDraggable).toBe(false);
   });
 
-  it('not with Space held, which pans from anywhere', () => {
+  it('not with Space held, which pans from anywhere, Alt or no Alt', () => {
     const { result } = setup('freeform');
-    const press = (type: string) =>
-      act(() => void document.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ' })));
-    press('keydown');
+    press('keydown', { key: 'Alt', altKey: true });
+    press('keydown', { code: 'Space', key: ' ', altKey: true });
     expect(result.current.nodesDraggable).toBe(false);
-    press('keyup');
+    expect(result.current.spaceHeld).toBe(true);
+    press('keyup', { code: 'Space', key: ' ' });
     expect(result.current.nodesDraggable).toBe(true);
+  });
+
+  it('a space typed in a field is not a pan', () => {
+    const { result } = setup('freeform');
+    const field = document.body.appendChild(document.createElement('textarea'));
+    press('keydown', { code: 'Space', key: ' ' }, field);
+    field.remove();
+    expect(result.current.spaceHeld).toBe(false);
+  });
+
+  it('Alt still works after a "?", and together with Ctrl', () => {
+    const { result } = setup('crt');
+    // Shift is let go first, so the release of "?" arrives as "/".
+    press('keydown', { code: 'Slash', key: '?', shiftKey: true });
+    press('keyup', { code: 'Slash', key: '/' });
+    press('keydown', { key: 'Control', ctrlKey: true });
+    press('keydown', { key: 'Alt', ctrlKey: true, altKey: true });
+    expect(result.current.nodesDraggable).toBe(true);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    expect(result.current.nodesDraggable).toBe(false);
   });
 
   it('stays on when Alt is let go halfway', () => {
     const { result, c } = setup('crt');
-    act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' })));
+    press('keydown', { key: 'Alt', altKey: true });
     act(() => result.current.onNodeDragChanges([move(c.id, 610, 10)]));
-    act(() => void document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' })));
+    press('keyup', { key: 'Alt' });
     expect(result.current.nodesDraggable).toBe(true);
   });
 });
@@ -113,6 +135,16 @@ describe('useCardDrag — while dragging', () => {
     result.current.onNodeDrag(evt(false), card, [card]);
     expect(s().spliceTargetEdgeId).toBeNull();
     result.current.onNodeDrag(evt(true), card, [card, rfNode(a.id, 0, 0)]);
+    expect(s().spliceTargetEdgeId).toBeNull();
+  });
+
+  it('the glow follows Alt while the pointer rests', () => {
+    const { result, c, edge } = setup('freeform');
+    const card = rfNode(c.id, 0, 200);
+    result.current.onNodeDrag(evt(false), card, [card]);
+    press('keydown', { key: 'Alt', altKey: true });
+    expect(s().spliceTargetEdgeId).toBe(edge.id);
+    press('keyup', { key: 'Alt' });
     expect(s().spliceTargetEdgeId).toBeNull();
   });
 
@@ -248,7 +280,7 @@ describe('overlayDrag', () => {
     expect(overlayDrag(nodes, [], { a: { x: 5, y: 5 } }).nodes[1]).toBe(nodes[1]);
   });
 
-  it('drops the stale route of a moving card and keeps every other object', () => {
+  it('draws the routed arrow of a moving card straight to it and keeps every other object', () => {
     const nodes = [rfNode('a', 0, 0), rfNode('b', 0, 200), rfNode('c', 300, 0)];
     const route = { d: 'M0 0', waypoints: [] };
     const edges = [
@@ -257,7 +289,11 @@ describe('overlayDrag', () => {
     ] as unknown as TPEdge[];
     const out = overlayDrag(nodes, edges, { a: { x: 5, y: 5 } });
     expect(out.nodes[1]).toBe(nodes[1]);
-    expect(out.edges[0]?.data).toEqual({});
+    // From the bottom of the moved card to the top of the one below it.
+    expect(out.edges[0]?.data?.route?.waypoints).toEqual([
+      { x: 115, y: 77 },
+      { x: 110, y: 200 },
+    ]);
     expect(out.edges[1]).toBe(edges[1]);
   });
 });
