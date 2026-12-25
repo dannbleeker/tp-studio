@@ -82,28 +82,28 @@ The combined root and the `resetStoreForTest` helper live in [`src/store/index.t
 
 ### Performance hooks
 
-- **`useGraphView`** is composed of three stage hooks ([`useGraphProjection`](src/components/canvas/useGraphProjection.ts), [`useGraphPositions`](src/components/canvas/useGraphPositions.ts), [`useGraphEmission`](src/components/canvas/useGraphEmission.ts) — the last itself splits into node and edge emission so positional changes on manual-layout diagrams skip the edge bucket-aggregation pass). Layout is memoized against a structural fingerprint ([src/domain/fingerprint.ts](src/domain/fingerprint.ts)); title edits do not re-run dagre.
+- **`useGraphView`** is composed of three stage hooks ([`useGraphProjection`](src/components/canvas/hooks/useGraphProjection.ts), [`useGraphPositions`](src/components/canvas/hooks/useGraphPositions.ts), [`useGraphEmission`](src/components/canvas/hooks/useGraphEmission.ts) — the last itself splits into node and edge emission so positional changes on manual-layout diagrams skip the edge bucket-aggregation pass). Layout is memoized against a structural fingerprint ([src/domain/fingerprint.ts](src/domain/fingerprint.ts)); title edits do not re-run dagre.
 - **`Inspector`** memoizes `validate()` against a validation fingerprint and indexes warnings by target id once per render-cycle, replacing two O(N) `.filter()` passes per render.
-- **`persistDebounced`** ([src/services/persistDebounced.ts](src/services/persistDebounced.ts)) coalesces a burst of mutations into one localStorage write 200 ms after typing stops. `Cmd+S`, `setDocument`, and `beforeunload` / `visibilitychange` all force a synchronous flush.
+- **`persistDebounced`** ([src/services/storage/persistDebounced.ts](src/services/storage/persistDebounced.ts)) coalesces a burst of mutations into one localStorage write 200 ms after typing stops. `Cmd+S`, `setDocument`, and `beforeunload` / `visibilitychange` all force a synchronous flush.
 - **`html-to-image`** is dynamically imported inside `exportPNG` — the library ships only on the first PNG export, not on initial page load.
-- **Manual Vite chunks** split `react` / `flow` (xyflow + dagre) / `icons` (lucide) into their own bundles for better cache reuse across deploys.
+- **Manual Vite chunks** split `react` and `flow` (xyflow) into their own bundles for better cache reuse across deploys. dagre is loaded lazily, and lucide icons ship with the chunks that use them.
 
 ### Type-safety hooks
 
 - **`noUncheckedIndexedAccess`** + **`noImplicitReturns`** are on in `tsconfig`.
-- **Brand types** ([src/domain/types.ts](src/domain/types.ts)) — `EntityId` / `EdgeId` / `DocumentId` are phantom-branded strings. `Entity.id`, `Edge.sourceId`, `Edge.assumptionIds` etc. are typed; the factory casts at the boundary. Plain `string` is still accepted for external IDs coming from React Flow / file pickers.
+- **Brand types** ([src/domain/types/ids.ts](src/domain/types/ids.ts)) — `EntityId` / `EdgeId` / `DocumentId` are phantom-branded strings. `Entity.id`, `Edge.sourceId`, `Edge.assumptionIds` etc. are typed; the factory casts at the boundary. Plain `string` is still accepted for external IDs coming from React Flow / file pickers.
 - **Strict JSON import validation** ([src/domain/persistence.ts](src/domain/persistence.ts)) checks every field shape before construction. Malformed user-supplied JSON throws a descriptive error rather than crashing the canvas later.
 - **Forward-only schema migrations** ([src/domain/migrations/](src/domain/migrations)) — `importFromJSON` walks the parsed document through registered migrations to reach `CURRENT_SCHEMA_VERSION` before validation. Currently at **v10**: each step is its own file (`v1ToV2.ts` … `v9ToV10.ts`). Early steps add the per-entity `annotationNumber`, the `groups` map, and `Edge.label`; the most recent, `v9→v10`, collapses the old entity-modeled assumptions into first-class `doc.assumptions` records.
 
 ### Storage seam
 
-[`src/services/storage.ts`](src/services/storage.ts) is the single point where the app touches `localStorage`. It feature-detects once, catches `QuotaExceededError` (and any other write error), and reports via a registered listener. The store wires that listener to a destructive toast so the user knows the in-memory document is no longer being persisted.
+[`src/services/storage/storage.ts`](src/services/storage/storage.ts) is the main seam over `localStorage` for documents and preferences. It feature-detects once, catches `QuotaExceededError` (and any other write error), and reports via a registered listener. The store wires that listener to a destructive toast so the user knows the in-memory document is no longer being persisted.
 
-`STORAGE_KEYS` lists every key the app writes — two of them today (`doc`, `theme`).
+`STORAGE_KEYS` lists the fixed keys (active-document slots, theme, preferences, revisions, journey). Per-tab document keys are generated in [`keys.ts`](src/services/storage/keys.ts), and a few small UI memories (recent commands and exports, collapsed inspector sections) keep their own keys.
 
 ### Design tokens
 
-All entity colors, edge colors, surface colors, and the grid-dot color live in [src/domain/tokens.ts](src/domain/tokens.ts). The Tailwind config imports the same module so a brand-color change is a one-file edit.
+All entity colors, edge colors, surface colors, and the grid-dot color live in [src/domain/tokens.ts](src/domain/tokens.ts). Tailwind 4 is configured in CSS ([src/styles/index.css](src/styles/index.css)), which cannot import that module, so the accent colors are mirrored there by hand: change both together.
 
 Tunable magic numbers (history limit, coalesce window, CLR thresholds, layout separations, PNG export resolution, toast TTL, sibling-nav tolerance) live in [src/domain/constants.ts](src/domain/constants.ts).
 
@@ -116,7 +116,7 @@ type TPDocument = {
   id: DocumentId;
   diagramType:
     | 'crt' | 'frt' | 'prt' | 'tt' | 'ec'
-    | 'goalTree' | 'st' | 'nbr' | 'freeform';
+    | 'goalTree' | 'st' | 'nbr' | 'freeform' | 'id';
   title: string;
   entities: Record<string, Entity>;
   edges: Record<string, Edge>;

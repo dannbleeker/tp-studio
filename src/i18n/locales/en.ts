@@ -683,10 +683,6 @@ export const en = {
         label: 'Marquee-select multiple entities',
         gesture: 'Drag on empty canvas',
       },
-      splice: {
-        label: 'Splice an entity into an edge',
-        gesture: 'Alt + drag entity onto edge',
-      },
       connect: {
         label: 'Connect two entities',
         gesture: 'Drag from one handle to another',
@@ -694,10 +690,6 @@ export const en = {
       altConnect: {
         label: 'Alt-click target to connect from selection',
         gesture: 'Alt + click target',
-      },
-      pin: {
-        label: 'Pin an entity (manual positioning)',
-        gesture: 'Drag the entity card',
       },
       rename: {
         label: 'Rename an entity',

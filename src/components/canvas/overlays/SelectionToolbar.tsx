@@ -249,6 +249,7 @@ export function SelectionToolbar() {
     estimatedWidth: ESTIMATED_WIDTH_PX,
     gap: GAP_PX,
     viewportMargin: VIEWPORT_MARGIN_PX,
+    topBound: document.querySelector('.react-flow')?.getBoundingClientRect().top ?? 0,
   });
 
   const style: CSSProperties = {
@@ -321,7 +322,7 @@ export function SelectionToolbar() {
       {/* Session 137 — Option B discoverability hint. One subtle line
           under the chip row pointing users at the right-click menu
           (which still carries the dynamic / less-common items —
-          Convert-to-X, Pin/Unpin, Spawn EC, NBR, etc). Dismissed
+          Convert-to-X, Spawn EC, NBR, etc). Dismissed
           permanently on first verb click or on the X. Mirrors the
           first-entity tip's dismiss pattern. */}
       {tipVisible && (

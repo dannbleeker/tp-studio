@@ -13,6 +13,7 @@ import {
 import { diagramShortLabel } from '@/domain/entityPalettes';
 import { listSavedDocIds } from '@/domain/persistence';
 import type { DiagramType } from '@/domain/types';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useT } from '@/i18n/useT';
 import { useDocumentStore } from '@/store';
 
@@ -69,7 +70,10 @@ export function AnalysisJourneyDialog() {
   if (!open) return null;
 
   const commitTitle = () => {
-    if (journey && titleDraft.trim()) renameJourney(titleDraft);
+    if (!journey) return;
+    if (titleDraft.trim()) renameJourney(titleDraft);
+    // A journey can't be nameless: show the kept name instead of a blank box.
+    else setTitleDraft(journey.title);
   };
 
   return (
@@ -171,7 +175,7 @@ function JourneyHeader({
           onChange={(e) => onTitleChange(e.target.value)}
           onBlur={onTitleCommit}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Enter' && !isImeComposing(e)) e.currentTarget.blur();
           }}
           aria-label={jd.nameLabel}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 font-medium text-neutral-900 text-sm transition hover:border-neutral-200 focus:border-accent-400 focus:outline-none dark:text-neutral-100 dark:hover:border-neutral-700"

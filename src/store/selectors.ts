@@ -35,3 +35,15 @@ import type { RootStore } from './types';
  * no-op short-circuit (`next === prev` returns without writing).
  */
 export const currentDoc = (state: Pick<RootStore, 'doc'>): TPDocument => state.doc;
+
+/**
+ * The one selected group, or null. The canvas selects groups as `kind: 'groups'`;
+ * a select-all style id list may still name one under `entities`.
+ */
+export const selectedGroupId = (state: Pick<RootStore, 'doc' | 'selection'>): string | null => {
+  const { selection } = state;
+  if (selection.kind !== 'groups' && selection.kind !== 'entities') return null;
+  const [id] = selection.ids;
+  if (id === undefined || selection.ids.length !== 1) return null;
+  return Object.hasOwn(currentDoc(state).groups, id) ? id : null;
+};

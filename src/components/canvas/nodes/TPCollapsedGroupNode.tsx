@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { ChevronRight } from 'lucide-react';
 import { GROUP_COLOR_CLASSES } from '@/domain/groupColors';
 import { HANDLE_ORIENTATION } from '@/domain/layoutStrategy';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import type { TPCollapsedGroupNode as TPCollapsedGroupNodeType } from '../edges/flow-types';
@@ -40,6 +41,7 @@ export function TPCollapsedGroupNode({ data, selected }: NodeProps<TPCollapsedGr
       style={{ width, height }}
       onDoubleClick={(e) => {
         e.stopPropagation();
+        if (!guardWriteOrToast()) return;
         toggle(group.id);
       }}
       title="Double-click to expand"
@@ -51,7 +53,10 @@ export function TPCollapsedGroupNode({ data, selected }: NodeProps<TPCollapsedGr
       />
       <ChevronRight className={clsx('mb-1 h-3.5 w-3.5', colors.text)} />
       <span
-        className={clsx('line-clamp-2 font-semibold text-sm uppercase tracking-wide', colors.text)}
+        className={clsx(
+          'wrap-break-word line-clamp-2 font-semibold text-sm uppercase tracking-wide',
+          colors.text
+        )}
       >
         {group.title || 'Untitled group'}
       </span>

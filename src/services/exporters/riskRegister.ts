@@ -1,5 +1,5 @@
 import { displayTitle, isOfBuiltin } from '@/domain/entityPalettes';
-import { entitiesOfBuiltin, incomingEdges, outgoingEdges } from '@/domain/graph';
+import { causalView, entitiesOfBuiltin, incomingEdges, outgoingEdges } from '@/domain/graph';
 import type { Entity, EvidenceItem, TPDocument } from '@/domain/types';
 import { csvRow, slug, triggerDownload } from './shared';
 
@@ -194,7 +194,8 @@ export const buildRiskRegisterCsv = (doc: TPDocument): string => {
 
   // Session 135 / Perf #4 — one BFS pass instead of one per UDE.
   // See `buildMitigationsByUde` for the inversion rationale.
-  const mitigationsByUde = buildMitigationsByUde(doc);
+  const causal = causalView(doc);
+  const mitigationsByUde = buildMitigationsByUde(causal);
 
   for (const ude of udes) {
     const mitigation = formatMitigations(mitigationsByUde.get(ude.id));
@@ -203,7 +204,7 @@ export const buildRiskRegisterCsv = (doc: TPDocument): string => {
       csvRow([
         ude.id,
         displayTitle(ude),
-        triggerFor(doc, ude),
+        triggerFor(causal, ude),
         ude.description ?? '',
         mitigation,
         evidenceFor(ude),

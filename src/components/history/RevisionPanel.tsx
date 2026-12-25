@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useShallow } from 'zustand/shallow';
 import type { Revision } from '@/domain/revisions';
 import { useTimeoutFn } from '@/hooks/useTimeoutFn';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import { Button } from '../ui/Button';
@@ -128,6 +129,7 @@ export function RevisionPanel() {
               recentId={recentId}
               compareRevisionId={compareRevisionId}
               onRestore={(r) => {
+                if (!guardWriteOrToast()) return;
                 restoreSnapshot(r.id);
                 showToast('success', `Restored ${r.label ?? 'snapshot'}.`);
               }}

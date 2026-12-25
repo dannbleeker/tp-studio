@@ -2,6 +2,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { CURRENT_SCHEMA_VERSION, migrateToCurrent } from '@/domain/migrations';
 import { importFromJSON } from '@/domain/persistence';
+import { isInheritedKey } from '@/domain/persistenceFieldValidators';
 
 /**
  * Session 85 / #13 — property-based coverage for the migration chain.
@@ -37,10 +38,11 @@ const idArb = fc
   .map((s) => s.replace(/[^a-zA-Z0-9_-]/g, '').padEnd(4, 'x'))
   // Never generate a reserved object key: ids become record keys
   // (`Object.fromEntries(... [e.id, e])`), and `validateRecord` rejects
-  // records keyed by `__proto__` / `constructor` / `prototype` (the
+  // records keyed by `__proto__` / `constructor` / `prototype`, and a document
+  // id may not be any inherited key (`valueOf`…) (the
   // prototype-pollution guard). Real ids are minted with a prefix and never
   // collide with these; the generator honours the same invariant.
-  .map((s) => (s === '__proto__' || s === 'constructor' || s === 'prototype' ? `id-${s}` : s));
+  .map((s) => (isInheritedKey(s) ? `id-${s}` : s));
 
 // Mirror the EntityType union in `src/domain/types.ts`. Tests fail
 // fast if a future EntityType bump isn't reflected here.

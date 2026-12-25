@@ -97,6 +97,8 @@ const ASSUMPTION_STRUCTURAL_KEYS = [
   'updatedAt',
 ] as const satisfies readonly (keyof Assumption)[];
 
+const CLASS_STRUCTURAL_KEYS = ['id', 'color', 'icon', 'supersetOf'] as const;
+
 /** Copy only the listed keys, skipping any that are absent — so an optional
  *  field stays optional rather than becoming an explicit `undefined`, which
  *  `exactOptionalPropertyTypes` rejects and which would also change the JSON. */
@@ -168,7 +170,8 @@ export const redactDocument = (doc: TPDocument): TPDocument => {
           customEntityClasses: Object.fromEntries(
             Object.entries(doc.customEntityClasses).map(([id, cls], i) => [
               id,
-              { ...cls, label: `Class ${i + 1}` },
+              // Allowlist, like everything above: `hint` is the user's own text.
+              { ...pick(cls, CLASS_STRUCTURAL_KEYS), label: `Class ${i + 1}` },
             ])
           ),
         }

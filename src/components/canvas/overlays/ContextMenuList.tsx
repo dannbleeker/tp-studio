@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOutsideAndEscape } from '@/hooks/useOutsideAndEscape';
 import { guardWriteOrToast } from '@/services/browseLock';
 import type { MenuItem } from './contextMenuItems';
@@ -16,6 +16,11 @@ import type { MenuItem } from './contextMenuItems';
  * Session 138 — `submenu` items render as a "label ▸" row that reveals a
  * nested flyout (used to fold the long "Convert to" type list into one row).
  */
+
+type ActionItem = Extract<MenuItem, { kind: 'action' }>;
+
+/** Gap kept between the menu and the viewport edge. */
+const EDGE_GAP_PX = 8;
 
 const ACTION_ROW =
   'flex w-full items-center justify-between px-3 py-1.5 text-left text-sm transition';
@@ -41,15 +46,13 @@ function ContextSubmenuRow({
   label: string;
   items: MenuItem[];
   flipLeft: boolean;
-  onRun: (run: () => void) => void;
+  onRun: (item: ActionItem) => void;
 }) {
   const [open, setOpen] = useState(false);
   const rowRef = useRef<HTMLButtonElement | null>(null);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
 
-  const actions = items.filter(
-    (i): i is Extract<MenuItem, { kind: 'action' }> => i.kind === 'action'
-  );
+  const actions = items.filter((i): i is ActionItem => i.kind === 'action');
 
   const focusFirst = (): void => {
     queueMicrotask(() =>
@@ -120,7 +123,7 @@ function ContextSubmenuRow({
                 type="button"
                 role="menuitem"
                 data-submenu-item=""
-                onClick={() => onRun(sub.run)}
+                onClick={() => onRun(sub)}
                 className={rowClass(sub.destructive)}
               >
                 <span>{sub.label}</span>
@@ -192,17 +195,32 @@ export function ContextMenuList({
   const viewportWidth = typeof window === 'undefined' ? 1024 : window.innerWidth;
   const flipLeft = x + 360 > viewportWidth;
 
-  const runAction = (run: () => void): void => {
+  // Opened near the bottom or right edge, the last rows (Delete, among others)
+  // would sit off-screen with no way to scroll to them. Measured before paint.
+  const [pos, setPos] = useState({ left: x, top: y });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `items` changes the measured height.
+  useLayoutEffect(() => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    const clamp = (at: number, size: number, viewport: number): number =>
+      Math.max(EDGE_GAP_PX, Math.min(at, viewport - size - EDGE_GAP_PX));
+    setPos({
+      left: clamp(x, rect.width, window.innerWidth),
+      top: clamp(y, rect.height, window.innerHeight),
+    });
+  }, [x, y, items.length]);
+
+  const runAction = (item: ActionItem): void => {
     onClose();
-    if (!guardWriteOrToast()) return;
-    run();
+    if (!item.readOnly && !guardWriteOrToast()) return;
+    item.run();
   };
 
   return (
     <div
       ref={ref}
       className="fixed z-40 min-w-[180px] rounded-md border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-950"
-      style={{ top: y, left: x }}
+      style={pos}
       role="menu"
       // Session 88 (S15) — tabIndex makes the container focusable so focus
       // inside the menu doesn't escape on the first Tab.
@@ -246,7 +264,7 @@ export function ContextMenuList({
             key={key}
             type="button"
             role="menuitem"
-            onClick={() => runAction(item.run)}
+            onClick={() => runAction(item)}
             className={rowClass(item.destructive)}
           >
             <span>{item.label}</span>

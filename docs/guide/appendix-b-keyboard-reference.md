@@ -13,7 +13,6 @@
 | `Alt+click` (on another entity, with one entity selected) | Create edge from selected → clicked |
 | `Drag` (empty canvas) | Marquee-select |
 | `Drag` (handle on entity edge) | Create edge to drop target |
-| `Alt+drag` (entity onto edge) | Splice the dragged entity into the edge |
 | `Middle-click drag` / two-finger scroll | Pan |
 | `Wheel` | Zoom |
 | `+` / `-` / `0` | Zoom in / out / fit-to-view |

@@ -320,7 +320,7 @@ const loadDocByIdWithStatus = (id: DocumentId): LoadResult =>
  * documents") removes one. The committed slot is the source of truth — a doc
  * without one is treated as not-saved.
  */
-const DOC_COMMITTED_KEY_RE = /^tp-studio:doc:([^:]+):committed:v2$/;
+const DOC_COMMITTED_KEY_RE = /^tp-studio:doc:(.+):committed:v2$/;
 export const listSavedDocIds = (): DocumentId[] => {
   if (typeof localStorage === 'undefined') return [];
   const ids: DocumentId[] = [];
@@ -478,9 +478,9 @@ export const loadAllTabsWithStatus = (): TabsLoadResult => {
     // Resolve the active id: the manifest's choice if its body survived,
     // else the first surviving tab so a lost active body still boots to
     // something the user had open.
-    const survivingOrder = manifest.tabOrder.filter((id) => docs[id]);
+    const survivingOrder = manifest.tabOrder.filter((id) => Object.hasOwn(docs, id));
     const activeDocId =
-      manifest.activeDocId && docs[manifest.activeDocId]
+      manifest.activeDocId && Object.hasOwn(docs, manifest.activeDocId)
         ? manifest.activeDocId
         : (survivingOrder[0] ?? null);
     return {

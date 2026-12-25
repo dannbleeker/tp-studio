@@ -1,7 +1,10 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { LargeDialog } from '@/components/ui/LargeDialog';
+import { Modal } from '@/components/ui/Modal';
 import { useGlobalKeyboard } from '@/hooks/useGlobalKeyboard';
 import { resetStoreForTest, useDocumentStore } from '@/store';
+import { seedEntity as seedGated } from '../helpers/seedDoc';
 
 const Harness = () => {
   useGlobalKeyboard();
@@ -219,5 +222,112 @@ describe('useGlobalKeyboard', () => {
     // The undo handler bails out when the focus is in an editable target,
     // so the past stack stays at zero entries even after Ctrl+Z.
     expect(useDocumentStore.getState().past.length).toBe(0);
+  });
+});
+
+const GateHost = () => {
+  useGlobalKeyboard();
+  return null;
+};
+
+describe('document shortcuts stand down behind the Start page and dialogs', () => {
+  const state = () => useDocumentStore.getState();
+
+  it('Delete, select-all and undo leave the hidden document alone on Start', () => {
+    const e = seedGated('Keep me');
+    render(<GateHost />);
+    act(() => state().openStart());
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    fireEvent.keyDown(document.body, { key: 'z', metaKey: true });
+    fireEvent.keyDown(document.body, { key: 'Tab' });
+    expect(Object.keys(state().doc.entities)).toEqual([e.id]);
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(state().paletteOpen).toBe(true);
+  });
+
+  it('a key aimed at a dialog does not delete the selection behind it', () => {
+    const e = seedGated('Keep me');
+    const { getByRole } = render(
+      <>
+        <GateHost />
+        <dialog open>x</dialog>
+      </>
+    );
+    fireEvent.keyDown(getByRole('dialog'), { key: 'Delete' });
+    expect(state().doc.entities[e.id]).toBeDefined();
+  });
+
+  it('leaves Cmd+C to the browser while page text is highlighted', () => {
+    seedGated('A');
+    const { getByText } = render(
+      <>
+        <GateHost />
+        <p>highlight me</p>
+      </>
+    );
+    window.getSelection()?.selectAllChildren(getByText('highlight me'));
+    const notPrevented = fireEvent.keyDown(document.body, { key: 'c', metaKey: true });
+    expect(notPrevented).toBe(true);
+    expect(state().toasts).toHaveLength(0);
+    window.getSelection()?.removeAllRanges();
+  });
+});
+
+describe('one Escape peels one layer', () => {
+  const state = () => useDocumentStore.getState();
+
+  it('a field that handled Escape keeps the find panel and selection', () => {
+    seedGated('A');
+    act(() => state().openSearch());
+    const { getByRole } = render(
+      <>
+        <GateHost />
+        <input onKeyDown={(e) => e.preventDefault()} />
+      </>
+    );
+    fireEvent.keyDown(getByRole('textbox'), { key: 'Escape' });
+    expect(state().searchOpen).toBe(true);
+    expect(state().selection.kind).toBe('entities');
+  });
+
+  it('a dialog unknown to the cascade closes without clearing the selection', () => {
+    seedGated('A');
+    let closed = 0;
+    render(
+      <>
+        <GateHost />
+        <LargeDialog open onClose={() => closed++} title="T">
+          body
+        </LargeDialog>
+      </>
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(closed).toBe(1);
+    expect(state().selection.kind).toBe('entities');
+  });
+
+  it('only the topmost of two stacked dialogs closes', () => {
+    const closed: string[] = [];
+    render(
+      <>
+        <Modal open onDismiss={() => closed.push('under')}>
+          a
+        </Modal>
+        <Modal open onDismiss={() => closed.push('over')}>
+          b
+        </Modal>
+      </>
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(closed).toEqual(['over']);
+  });
+
+  it('closes an open context menu before touching the selection', () => {
+    seedGated('A');
+    render(<GateHost />);
+    act(() => state().openContextMenu({ kind: 'pane' }, 0, 0));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(state().contextMenu.open).toBe(false);
+    expect(state().selection.kind).toBe('entities');
   });
 });

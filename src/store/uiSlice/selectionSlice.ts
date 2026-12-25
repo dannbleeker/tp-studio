@@ -209,8 +209,21 @@ export const createSelectionSlice: StateCreator<RootStore, [], [], SelectionSlic
     }
   },
   clearSelection: () => set({ selection: { kind: 'none' } }),
-  beginEditing: (id) =>
-    set({ editingEntityId: id, selection: { kind: 'entities', ids: [id as EntityId] } }),
+  beginEditing: (id) => {
+    // Assumption cards edit through here too, but aren't entities: selecting one
+    // as such gave an empty Inspector and a toolbar acting on nothing. Their host
+    // edge is what shows them.
+    const { assumptions } = currentDoc(get());
+    const host =
+      assumptions && Object.hasOwn(assumptions, id) ? assumptions[id]?.edgeId : undefined;
+    set({
+      editingEntityId: id,
+      selection:
+        host === undefined
+          ? { kind: 'entities', ids: [id as EntityId] }
+          : { kind: 'edges', ids: [host as EdgeId] },
+    });
+  },
   endEditing: () => set({ editingEntityId: null }),
 
   hoistGroup: (id) => {

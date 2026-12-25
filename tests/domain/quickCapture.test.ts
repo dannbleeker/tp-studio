@@ -66,3 +66,9 @@ describe('parseQuickCapture', () => {
     expect(titles(r)).toEqual(['Win the day']);
   });
 });
+
+describe('parseQuickCapture — emoji variants', () => {
+  it('strips the star and variation-selector emoji', () => {
+    expect(titles(parseQuickCapture('\u2B50 star\n\u26A0\uFE0F warn'))).toEqual(['star', 'warn']);
+  });
+});

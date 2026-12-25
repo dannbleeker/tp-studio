@@ -151,4 +151,11 @@ export const CUSTOM_CLASS_ICONS: Record<string, LucideIcon> = {
   Wrench,
   X,
 };
-export type CustomClassIconName = keyof typeof CUSTOM_CLASS_ICONS;
+
+/** The curated icon of that name, if there is one. The name comes from the document:
+ *  indexed bare, `constructor` returned `Object`, which React then tried to render,
+ *  and the app crashed on every load of a crafted file. */
+export const customClassIcon = (name: string | undefined): LucideIcon | undefined =>
+  name !== undefined && Object.hasOwn(CUSTOM_CLASS_ICONS, name)
+    ? CUSTOM_CLASS_ICONS[name]
+    : undefined;

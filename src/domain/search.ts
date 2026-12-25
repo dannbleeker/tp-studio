@@ -38,13 +38,18 @@ const buildMatcher = (
       // raw pattern with our flags.
       const slashMatch = /^\/(.+)\/([a-z]*)$/.exec(query);
       const pattern = slashMatch ? slashMatch[1]! : query;
-      const userFlags = slashMatch ? slashMatch[2]! : flags;
-      const re = new RegExp(pattern, userFlags || flags);
+      // `g` / `y` make `test` stateful (lastIndex), skipping later haystacks.
+      let userFlags = (slashMatch?.[2] ?? '').replace(/[gy]/g, '');
+      // Slash flags add to the case toggle rather than silently replacing it.
+      if (flags === 'i' && !userFlags.includes('i')) userFlags += 'i';
+      const re = new RegExp(pattern, userFlags);
       return { test: (h) => re.test(h) };
     }
     if (opts.wholeWord) {
       const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`\\b${escaped}\\b`, flags);
+      // Not `\b`: it is ASCII-only, so "på" never matched and "get" hit "Øget".
+      const wordChar = '[\\p{L}\\p{M}\\p{N}_]';
+      const re = new RegExp(`(?<!${wordChar})${escaped}(?!${wordChar})`, `${flags}u`);
       return { test: (h) => re.test(h) };
     }
     const needle = opts.caseSensitive ? query : query.toLowerCase();
@@ -60,7 +65,8 @@ const buildMatcher = (
 const makePreview = (text: string): string => {
   const trimmed = text.replace(/\s+/g, ' ').trim();
   if (trimmed.length <= PREVIEW_MAX) return trimmed;
-  return `${trimmed.slice(0, PREVIEW_MAX - 1)}…`;
+  // Not mid surrogate pair, which would print half an emoji.
+  return `${trimmed.slice(0, PREVIEW_MAX - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 };
 
 /**

@@ -24,8 +24,8 @@ export function ReaderModeBanner({ diagramType }: { diagramType: DiagramType }) 
   if (!legend || dismissed) return null;
 
   // Trim to the first sentence so the banner stays compact.
-  const dotIndex = legend.indexOf('.');
-  const shortLegend = dotIndex !== -1 ? legend.slice(0, dotIndex + 1) : legend;
+  // A sentence can end inside a quotation, so take the closing quote along.
+  const shortLegend = legend.match(/^.*?\."?/)?.[0] ?? legend;
 
   return (
     <div

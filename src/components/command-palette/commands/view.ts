@@ -1,7 +1,5 @@
-import { pinnedEntities } from '@/domain/graph';
 import type { AppMode } from '@/store';
-import { currentDoc } from '@/store/selectors';
-import { type Command, withWriteGuard } from './types';
+import type { Command } from './types';
 
 // Session 135 / spec major gap #9 — app-mode commands. One palette
 // entry per mode so the user can switch via Cmd+K. The label
@@ -50,27 +48,4 @@ export const viewCommands: Command[] = [
     group: 'View',
     run: (s) => s.openSettings(),
   },
-  withWriteGuard({
-    // LA5 (Session 63): clear every pinned position so auto-layout
-    // reclaims the entire canvas. On manual-layout diagrams this resets
-    // EC geometry to the origin too — the canonical 5-box layout will
-    // need to be redrawn. Confirm before doing the destructive thing.
-    id: 'reset-layout',
-    label: 'Reset layout — unpin all entities',
-    group: 'View',
-    run: async (s) => {
-      const pinnedCount = pinnedEntities(currentDoc(s)).length;
-      if (pinnedCount === 0) {
-        s.showToast('info', 'No pinned entities — nothing to reset.');
-        return;
-      }
-      const ok = await s.confirm(
-        `Unpin ${pinnedCount} entit${pinnedCount === 1 ? 'y' : 'ies'}? Auto-layout will reclaim them.`,
-        { confirmLabel: 'Unpin' }
-      );
-      if (!ok) return;
-      const cleared = s.clearAllEntityPositions();
-      s.showToast('success', `Unpinned ${cleared} entit${cleared === 1 ? 'y' : 'ies'}.`);
-    },
-  }),
 ];

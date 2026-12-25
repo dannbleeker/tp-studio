@@ -46,6 +46,10 @@ function TPGroupNodeImpl({ data, selected }: NodeProps<TPGroupNodeType>) {
         )}
         onClick={(e) => {
           e.stopPropagation();
+          // A mouse click must not leave focus on this button, or the group's own
+          // keys (Enter, Delete, arrows) read as the button's. `detail` is 0 for a
+          // keyboard press, which keeps its focus.
+          if (e.detail > 0) e.currentTarget.blur();
           // `Selection` has a dedicated `groups` variant; `selectGroup` brands
           // the id correctly. Read imperatively at click time so this component
           // carries no render-time store subscription.

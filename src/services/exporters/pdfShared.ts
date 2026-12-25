@@ -29,20 +29,67 @@ export const loadJsPdf = async (): Promise<typeof jsPDF> => {
 };
 
 /**
- * Session 193 — true when `text` contains any character outside the Latin-1
- * (ISO-8859-1, code point ≤ 0xFF) range.
- *
- * jsPDF's built-in fonts encode WinAnsi/Latin-1 only, so glyphs beyond that
- * range — CJK, Cyrillic, Greek, Arabic, Hebrew, Devanagari, emoji … — drop
- * or mis-render in both the vector PDF (`pdfExport`) and the EC workshop
- * sheet (`ecWorkshopExport`). The Print/Save-as-PDF dialog uses this to warn
- * before a user exports a diagram whose text won't survive the built-in
- * fonts; browser print (Ctrl/Cmd+P) uses system fonts and is unaffected.
+ * jsPDF's built-in fonts only encode WinAnsi. One character outside it does not
+ * just print wrong: jsPDF switches the whole run to a two-byte encoding the font
+ * can't read, so the entire string comes out as noise. Every string drawn into a
+ * PDF therefore goes through {@link toPdfText}. Embedding a Unicode font was
+ * rejected for its bundle cost.
  */
-export const hasNonLatin1 = (text: string): boolean => {
-  for (const ch of text) {
-    const cp = ch.codePointAt(0);
-    if (cp !== undefined && cp > 0xff) return true;
+
+/** The WinAnsi characters that sit outside Latin-1 (bytes 0x80–0x9F). */
+const WINANSI_EXTRAS = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
+
+/** Look-alikes for characters the app itself writes (D′, arrows) or users
+ *  commonly type, so they stay readable instead of becoming "?". */
+const SUBSTITUTES: Record<string, string> = {
+  '′': "'",
+  '″': '"',
+  '→': '->',
+  '←': '<-',
+  '↔': '<->',
+  '⇒': '=>',
+  '−': '-',
+  '‐': '-',
+  '‑': '-',
+  '≤': '<=',
+  '≥': '>=',
+  '≠': '!=',
+};
+
+const isWinAnsi = (ch: string): boolean => {
+  const cp = ch.codePointAt(0) ?? 0;
+  return (
+    cp === 0x0a ||
+    (cp >= 0x20 && cp <= 0x7e) ||
+    (cp >= 0xa0 && cp <= 0xff) ||
+    WINANSI_EXTRAS.has(ch)
+  );
+};
+
+/** Degrade `text` character by character to something the built-in fonts can draw. */
+export const toPdfText = (text: string): string => {
+  let out = '';
+  for (const ch of text.normalize('NFC')) {
+    if (isWinAnsi(ch)) out += ch;
+    else if (ch in SUBSTITUTES) out += SUBSTITUTES[ch];
+    else if (ch === '\t') out += ' ';
+    else if (!/[\r\p{Mark}\p{Format}]/u.test(ch)) {
+      // Keep the base letter of an accented one (ā → a); "?" for the rest.
+      const base = ch.normalize('NFKD').replace(/\p{Mark}/gu, '');
+      out += base && [...base].every(isWinAnsi) ? base : '?';
+    }
+  }
+  return out;
+};
+
+/**
+ * Session 193 — true when `text` carries characters {@link toPdfText} cannot
+ * keep (CJK, Cyrillic, Greek, emoji …). The export dialogs use it to warn;
+ * browser print (Ctrl/Cmd+P) uses system fonts and is unaffected.
+ */
+export const hasUnprintablePdfChars = (text: string): boolean => {
+  for (const ch of text.normalize('NFC')) {
+    if (!isWinAnsi(ch) && !(ch in SUBSTITUTES) && !/[\t\r\p{Format}]/u.test(ch)) return true;
   }
   return false;
 };

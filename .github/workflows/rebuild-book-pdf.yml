@@ -56,6 +56,13 @@ on:
 # env-var workaround: every JS action pinned to a major that runs on
 # Node 24 natively. See ci.yml for the full rationale.
 
+# Two quick pushes would both build and both push the result; the older one could
+# land last. Runs queue instead (GitHub keeps only the newest waiting one). A
+# running build is not cancelled: it may have a Kindle mail to send.
+concurrency:
+  group: rebuild-book
+  cancel-in-progress: false
+
 jobs:
   rebuild:
     name: Rebuild PDF + EPUB
@@ -77,10 +84,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          # Use a personal token would be needed to trigger downstream
-          # workflows on the bot-push; the default GITHUB_TOKEN is fine
-          # here because CI / Deploy fire from `push` events even when
-          # the actor is the bot.
+          # The branch tip, not the pushed commit: a run that waited in the queue
+          # must start from the previous run's artifacts, or its own copies of the
+          # same binaries conflict with them on push.
+          ref: ${{ github.ref }}
+          # Pushes made with GITHUB_TOKEN raise no `push` event, so CI / Deploy
+          # do not fire for the bot's artifact commit. Deploy picks it up via
+          # its `workflow_run` trigger (see deploy-pages.yml).
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Node
@@ -222,7 +232,7 @@ jobs:
 
       - name: Email the EPUB to Kindle
         if: steps.kindle.outputs.send == 'true'
-        uses: dawidd6/action-send-mail@v17
+        uses: dawidd6/action-send-mail@42942bc2f8fba4e611b459a018967a6a7c78c68c # v17
         with:
           server_address: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
           server_port: ${{ secrets.SMTP_PORT || 465 }}

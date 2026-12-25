@@ -52,7 +52,7 @@ export function StartSidebar() {
   return (
     <aside
       aria-label="Workspace"
-      className="flex w-[228px] shrink-0 flex-col border-neutral-200 border-r bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900"
+      className="flex w-full shrink-0 flex-col border-neutral-200 border-b bg-neutral-50 sm:w-[228px] sm:border-r sm:border-b-0 dark:border-neutral-800 dark:bg-neutral-900"
     >
       <button
         type="button"
@@ -79,7 +79,10 @@ export function StartSidebar() {
         </button>
       </div>
 
-      <nav aria-label="Sections" className="mt-3 flex flex-col gap-0.5 px-2">
+      <nav
+        aria-label="Sections"
+        className="mt-2 flex gap-0.5 overflow-x-auto px-2 pb-2 sm:mt-3 sm:flex-col sm:overflow-x-visible sm:pb-0"
+      >
         {items.map(({ section, label, icon: Icon, badge }) => {
           const active = startSection === section;
           return (
@@ -89,7 +92,7 @@ export function StartSidebar() {
               onClick={() => setStartSection(section)}
               aria-current={active ? 'page' : undefined}
               className={clsx(
-                'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400',
+                'flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-2 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400',
                 active
                   ? 'bg-neutral-900 font-medium text-white dark:bg-neutral-100 dark:text-neutral-900'
                   : 'text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
@@ -116,7 +119,7 @@ export function StartSidebar() {
         })}
       </nav>
 
-      <div className="mt-auto p-3">
+      <div className="mt-auto hidden p-3 sm:block">
         <div className="rounded-lg border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950">
           <p className="flex items-center gap-1.5 font-medium text-neutral-700 text-xs dark:text-neutral-200">
             <Lock className="h-3.5 w-3.5" aria-hidden />

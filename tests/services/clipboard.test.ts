@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Group, GroupId } from '@/domain/types';
+import type { EntityType, Group, GroupId } from '@/domain/types';
 import {
   __clearClipboardForTest,
   copySelection,
@@ -24,6 +24,34 @@ beforeEach(() => {
 });
 
 describe('clipboard', () => {
+  it('pasting into another tab brings the used custom class definitions', () => {
+    const store = useDocumentStore.getState();
+    const risk = { id: 'risk', label: 'Risk', color: '#112233' };
+    store.upsertCustomEntityClass(risk);
+    store.upsertCustomEntityClass({ id: 'unused', label: 'Unused', color: '#445566' });
+    const a = seedEntity('A', 'risk' as EntityType);
+    store.selectEntities([a.id]);
+    copySelection();
+
+    store.openTab(makeDoc([], []));
+    pasteClipboard();
+    expect(useDocumentStore.getState().doc.customEntityClasses).toEqual({ risk });
+  });
+
+  it("paste keeps the target document's own definition of a class id", () => {
+    const store = useDocumentStore.getState();
+    store.upsertCustomEntityClass({ id: 'risk', label: 'Risk', color: '#112233' });
+    const a = seedEntity('A', 'risk' as EntityType);
+    store.selectEntities([a.id]);
+    copySelection();
+
+    store.openTab(makeDoc([], []));
+    const mine = { id: 'risk', label: 'Mine', color: '#000000' };
+    useDocumentStore.getState().upsertCustomEntityClass(mine);
+    pasteClipboard();
+    expect(useDocumentStore.getState().doc.customEntityClasses?.risk).toEqual(mine);
+  });
+
   it('copy returns 0 when no entities are selected', () => {
     expect(copySelection()).toBe(0);
   });

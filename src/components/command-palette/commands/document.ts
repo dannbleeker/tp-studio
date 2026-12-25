@@ -212,7 +212,8 @@ export const documentCommands: Command[] = [
     label: 'Capture snapshot',
     group: 'Review',
     run: (s) => {
-      s.captureSnapshot();
+      // No id: storage refused it and has said so (cf. the History panel's button).
+      if (s.captureSnapshot() === null) return;
       s.showToast('success', 'Snapshot captured.');
       s.openHistoryPanel();
     },

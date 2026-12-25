@@ -50,6 +50,9 @@ export type ToolbarPlacementInput = {
    *  viewport edge. Used by both the flip-below check (vertical)
    *  and the horizontal clamp. */
   viewportMargin: number;
+  /** Top of the usable area. The canvas starts below the header rows, which
+   *  paint over the toolbar. Defaults to the viewport top. */
+  topBound?: number;
 };
 
 export type ToolbarPlacement = {
@@ -73,7 +76,7 @@ export const computeToolbarPlacement = (input: ToolbarPlacementInput): ToolbarPl
   // Vertical: try above first, flip below when the above-anchor
   // would clip out of the viewport's top margin.
   const wantTopAbove = selectionRect.top - estimatedHeight - gap;
-  const flipped = wantTopAbove < viewportMargin;
+  const flipped = wantTopAbove < (input.topBound ?? 0) + viewportMargin;
   const top = flipped ? selectionRect.bottom + gap : wantTopAbove;
 
   // Horizontal clamp: the centroid must allow `estimatedWidth/2`

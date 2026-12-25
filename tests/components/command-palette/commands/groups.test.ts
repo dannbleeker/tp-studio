@@ -57,7 +57,7 @@ describe('groupCommands — ungroup-selected', () => {
     const a = seedEntity('A');
     useDocumentStore.getState().selectEntities([a.id]);
     await runCommand(findCommand(groupCommands, 'ungroup-selected'));
-    expect(s().toasts.some((t) => /not a group/i.test(t.message))).toBe(true);
+    expect(s().toasts.some((t) => /select a single group/i.test(t.message))).toBe(true);
   });
 });
 
@@ -205,7 +205,7 @@ describe('groupCommands — toggle-group-collapsed (extra branches)', () => {
     const a = seedEntity('A');
     useDocumentStore.getState().selectEntities([a.id]);
     await runCommand(findCommand(groupCommands, 'toggle-group-collapsed'));
-    expect(s().toasts.some((t) => /not a group/i.test(t.message))).toBe(true);
+    expect(s().toasts.some((t) => /select a single group/i.test(t.message))).toBe(true);
   });
 });
 
@@ -228,7 +228,7 @@ describe('groupCommands — hoist-into-group (extra branches)', () => {
     const a = seedEntity('A');
     useDocumentStore.getState().selectEntities([a.id]);
     await runCommand(findCommand(groupCommands, 'hoist-into-group'));
-    expect(s().toasts.some((t) => /not a group/i.test(t.message))).toBe(true);
+    expect(s().toasts.some((t) => /select a single group/i.test(t.message))).toBe(true);
   });
 
   it('does NOT require Browse Lock — hoist is a view-state change', async () => {
@@ -337,7 +337,7 @@ describe('groupCommands — toggle-group-archived', () => {
     const a = seedEntity('A');
     useDocumentStore.getState().selectEntities([a.id]);
     await runCommand(findCommand(groupCommands, 'toggle-group-archived'));
-    expect(s().toasts.some((t) => /not a group/i.test(t.message))).toBe(true);
+    expect(s().toasts.some((t) => /select a single group/i.test(t.message))).toBe(true);
   });
 
   it('is blocked by Browse Lock (withWriteGuard)', async () => {

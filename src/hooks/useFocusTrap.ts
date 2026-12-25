@@ -49,7 +49,9 @@ export const useFocusTrap = (
         'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
       );
       return Array.from(nodes).filter(
-        (n) => n.offsetParent !== null || n === document.activeElement
+        // Chromium gives content of a closed `<details>` an offsetParent, though
+        // it can't take focus; a trap that ends on one never wraps.
+        (n) => (n.checkVisibility?.() ?? n.offsetParent !== null) || n === document.activeElement
       );
     };
 

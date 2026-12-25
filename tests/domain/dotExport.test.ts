@@ -94,3 +94,24 @@ describe('exportToDot (Block D / N2)', () => {
     expect(dot).toContain(`n_${safeA} -> n_${safeB} [label="leads to"]`);
   });
 });
+
+describe('exportToDot — custom-class colours', () => {
+  const dotFor = (color: string): string => {
+    const e = seedEntity('A');
+    const doc = useDocumentStore.getState().doc;
+    return exportToDot({
+      ...doc,
+      entities: { [e.id]: { ...doc.entities[e.id]!, type: 'risk' as typeof e.type } },
+      customEntityClasses: { risk: { id: 'risk', label: 'Risk', color } },
+    });
+  };
+
+  it('converts rgb() and short hex, which Graphviz cannot read, to #rrggbb', () => {
+    expect(dotFor('rgb(255, 0, 16)')).toContain('color="#ff0010"');
+    expect(dotFor('#f0a')).toContain('color="#ff00aa"');
+  });
+
+  it('drops a colour it cannot convert', () => {
+    expect(dotFor('hsl(10, 50%, 50%)')).not.toContain('color="');
+  });
+});

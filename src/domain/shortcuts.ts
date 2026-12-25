@@ -87,8 +87,8 @@ const SHORTCUT_DEFS: Omit<Shortcut, 'label'>[] = [
     id: 'print',
     keys: `${M}+P`,
     group: 'global',
-    // Print is a palette command that just calls window.print(); the global
-    // hook doesn't intercept Ctrl/Cmd+P (the browser handles it natively).
+    // The browser's own print; the global hook doesn't intercept Ctrl/Cmd+P.
+    // The Print Preview dialog is reached through Export instead.
     bindsAt: 'native',
   },
   { id: 'find', keys: `${M}+F`, group: 'global', bindsAt: 'hook' },

@@ -44,6 +44,63 @@ import type { EdgeRef, NodeBox, Position } from './layout';
 const RING_STEP = 280;
 const INNER_RING_RATIO = 0.5;
 
+/** True when any two cards' boxes intersect. */
+const hasOverlap = (nodes: NodeBox[], positions: Record<string, Position>): boolean => {
+  const boxes = nodes
+    .map((n) => ({ ...n, ...(positions[n.id] ?? { x: 0, y: 0 }) }))
+    .sort((a, b) => a.x - b.x);
+  return boxes.some((a, i) => {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const b = boxes[j];
+      // Sorted by x, so nothing further right can reach `a`.
+      if (!b || b.x >= a.x + a.width) return false;
+      if (a.y < b.y + b.height && b.y < a.y + a.height) return true;
+    }
+    return false;
+  });
+};
+
+/**
+ * Ring radius per level such that no two cards can collide: neighbours on one
+ * ring are at least a card diagonal apart (chord = 2r·sin(gap/2)), and so are
+ * consecutive rings. Never below the default, so rings stay monotonic.
+ */
+const ringRadii = (
+  nodes: NodeBox[],
+  level: ReadonlyMap<string, number>,
+  angleOf: (id: string) => number,
+  lone: string | undefined,
+  defaultRadius: (lv: number) => number
+): Map<number, number> => {
+  const diagonal = Math.max(...nodes.map((n) => Math.hypot(n.width, n.height)));
+  const angles = new Map<number, number[]>();
+  for (const n of nodes) {
+    if (n.id === lone) continue;
+    const lv = level.get(n.id) ?? 0;
+    const list = angles.get(lv) ?? [];
+    list.push(angleOf(n.id));
+    angles.set(lv, list);
+  }
+  const radii = new Map<number, number>();
+  let inner = lone === undefined ? undefined : 0;
+  for (const lv of [...angles.keys()].sort((a, b) => a - b)) {
+    const ring = (angles.get(lv) ?? []).sort((a, b) => a - b);
+    let radius = defaultRadius(lv);
+    if (inner !== undefined) radius = Math.max(radius, inner + diagonal);
+    if (ring.length > 1) {
+      let gap = (ring[0] ?? 0) + 2 * Math.PI - (ring[ring.length - 1] ?? 0);
+      for (let i = 1; i < ring.length; i++) {
+        gap = Math.min(gap, (ring[i] ?? 0) - (ring[i - 1] ?? 0));
+      }
+      // Ceil so float error can't leave two boxes overlapping by a hair.
+      radius = Math.max(radius, Math.ceil(diagonal / (2 * Math.sin(gap / 2))));
+    }
+    radii.set(lv, radius);
+    inner = radius;
+  }
+  return radii;
+};
+
 export const radialLayout = (nodes: NodeBox[], edges: EdgeRef[]): Record<string, Position> => {
   if (nodes.length === 0) return {};
   if (nodes.length === 1) {
@@ -178,30 +235,35 @@ export const radialLayout = (nodes: NodeBox[], edges: EdgeRef[]): Record<string,
   };
   for (const c of centers) assignChildren(c);
 
-  const positions: Record<string, Position> = {};
-
-  // Single-center special case: place the lone center at the origin
-  // rather than on a ring. Matches the pre-polish behavior so existing
-  // tests / examples don't shuffle.
-  if (centers.length === 1) {
-    const c = centers[0];
-    if (c) positions[c] = { x: 0, y: 0 };
-  }
-
-  for (const id of ids) {
-    if (positions[id]) continue; // already placed (lone center)
-    const lv = level.get(id) ?? 0;
+  const lone = centers.length === 1 ? centers[0] : undefined;
+  const angleOf = (id: string): number => {
     const s = slice.get(id);
     // Angle = centroid of the allocated slice. Fallback to 0 for
     // degenerate cases (unreached island with no slice assigned).
-    const angle = s ? (s.start + s.end) / 2 : 0;
-    const radius = lv === 0 ? RING_STEP * INNER_RING_RATIO : RING_STEP * lv;
-    const cx = radius * Math.cos(angle);
-    const cy = radius * Math.sin(angle);
-    positions[id] = {
-      x: cx - (widthBy.get(id) ?? 0) / 2,
-      y: cy - (heightBy.get(id) ?? 0) / 2,
-    };
+    return s ? (s.start + s.end) / 2 : 0;
+  };
+  const defaultRadius = (lv: number): number =>
+    lv === 0 ? RING_STEP * INNER_RING_RATIO : RING_STEP * lv;
+
+  const place = (radiusOf: (lv: number) => number): Record<string, Position> => {
+    const out: Record<string, Position> = {};
+    for (const id of ids) {
+      // Single-center special case: the lone center sits at the origin
+      // rather than on a ring.
+      const radius = id === lone ? 0 : radiusOf(level.get(id) ?? 0);
+      out[id] = {
+        x: radius * Math.cos(angleOf(id)) - (widthBy.get(id) ?? 0) / 2,
+        y: radius * Math.sin(angleOf(id)) - (heightBy.get(id) ?? 0) / 2,
+      };
+    }
+    return out;
+  };
+
+  let positions = place(defaultRadius);
+  // Only diagrams whose cards collide at the default radii are moved.
+  if (hasOverlap(nodes, positions)) {
+    const radii = ringRadii(nodes, level, angleOf, lone, defaultRadius);
+    positions = place((lv) => radii.get(lv) ?? defaultRadius(lv));
   }
 
   // Normalize so the bounding-box top-left is at (0, 0) — matches dagre's

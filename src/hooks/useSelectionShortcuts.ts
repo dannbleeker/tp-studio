@@ -6,8 +6,9 @@ import type { EntityId } from '@/domain/types';
 import { guardWriteOrToast } from '@/services/browseLock';
 import { confirmAndDeleteSelection } from '@/services/confirmations';
 import { useDocumentStore } from '@/store';
-import { currentDoc } from '@/store/selectors';
+import { currentDoc, selectedGroupId } from '@/store/selectors';
 import { isEditableTarget, isInteractiveTarget } from './keyboardUtils';
+import { isDocumentKeyboardBlocked } from './useCanvasInteractionState';
 
 /**
  * Selection-dependent keyboard shortcuts. Everything here either reads the
@@ -36,6 +37,9 @@ export function useSelectionShortcuts() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Every branch below acts on the document; none may reach it from behind
+      // the Start page or a dialog.
+      if (isDocumentKeyboardBlocked(useDocumentStore.getState(), e.target)) return;
       const cmdOrCtrl = e.metaKey || e.ctrlKey;
       // These are bare-key CANVAS shortcuts, so they fire only when the canvas
       // owns the keyboard — not when a text field OR an interactive control
@@ -101,14 +105,19 @@ export function useSelectionShortcuts() {
       // Enter OR F2 on a single selected entity → begin editing its title (F2 is
       // the conventional rename key — Z-6). Enter on a GROUP hoists it; F2 ignores
       // groups (they have no title to rename).
-      if ((e.key === 'Enter' || e.key === 'F2') && !onControl && single?.kind === 'entities') {
-        const isGroup = doc.groups[single.id] != null;
-        if (isGroup && e.key !== 'Enter') return; // F2 on a group: no-op
+      const groupId = selectedGroupId(_state2);
+      if (groupId !== null && !onControl && e.key === 'Enter') {
         e.preventDefault();
-        if (isGroup) {
-          useDocumentStore.getState().hoistGroup(single.id);
-          return;
-        }
+        useDocumentStore.getState().hoistGroup(groupId);
+        return;
+      }
+      if (
+        (e.key === 'Enter' || e.key === 'F2') &&
+        !onControl &&
+        single?.kind === 'entities' &&
+        groupId === null
+      ) {
+        e.preventDefault();
         if (!guardWriteOrToast()) return;
         beginEditing(single.id);
         return;
@@ -124,7 +133,7 @@ export function useSelectionShortcuts() {
       }
 
       // reg: add-child / add-parent
-      if (e.key === 'Tab' && !onControl && single?.kind === 'entities') {
+      if (e.key === 'Tab' && !onControl && single?.kind === 'entities' && groupId === null) {
         e.preventDefault();
         if (!guardWriteOrToast()) return;
         const newEntity = addEntity({
@@ -145,16 +154,12 @@ export function useSelectionShortcuts() {
       // Group expand / collapse on a selected group node:
       //   →  expands a collapsed group; ←  collapses an expanded one.
       // The asymmetry mirrors how a tree control reads: right = open.
-      if (!onControl && single?.kind === 'entities' && doc.groups[single.id]) {
-        const group = doc.groups[single.id];
-        if (e.key === 'ArrowRight' && group?.collapsed) {
+      if (!onControl && groupId !== null) {
+        const collapsed = Boolean(doc.groups[groupId]?.collapsed);
+        if (e.key === (collapsed ? 'ArrowRight' : 'ArrowLeft')) {
           e.preventDefault();
-          useDocumentStore.getState().toggleGroupCollapsed(single.id);
-          return;
-        }
-        if (e.key === 'ArrowLeft' && group && !group.collapsed) {
-          e.preventDefault();
-          useDocumentStore.getState().toggleGroupCollapsed(single.id);
+          if (!guardWriteOrToast()) return;
+          useDocumentStore.getState().toggleGroupCollapsed(groupId);
           return;
         }
       }

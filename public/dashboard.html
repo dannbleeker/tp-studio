@@ -375,7 +375,7 @@
       const branch=repo.default_branch||'main';
       document.getElementById('sub-lang').textContent=(repo.language||'—');
       document.getElementById('s-age').textContent=repo.created_at?daysSince(repo.created_at):'—';
-      document.getElementById('s-push').textContent=repo.updated_at?rel(repo.updated_at):'—';
+      document.getElementById('s-push').textContent=repo.pushed_at?rel(repo.pushed_at):'—';
       document.getElementById('s-issues').textContent=repo.open_issues_count!=null?repo.open_issues_count:'—';
       document.getElementById('pill-stars').innerHTML='<span class="dot"></span>★ '+(repo.stargazers_count!=null?repo.stargazers_count:'—');
       document.getElementById('lc-branch').textContent=branch;
@@ -405,7 +405,7 @@
       }
 
       const days=[],idx={};
-      for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric'}),n:0});}
+      for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}),n:0});}
       commits.forEach(cm=>{const k=(cdate(cm)||'').slice(0,10); if(k in idx) days[idx[k]].n++;});
       bar('activityChart',days.map(d=>d.label),days.map(d=>d.n),'#4f46e5');
 
@@ -468,7 +468,7 @@
     document.getElementById('pr-sub').textContent='— '+merged.length+' merged total';
 
     const days=[],idx={};
-    for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric'}),n:0});}
+    for(let i=29;i>=0;i--){const d=new Date(Date.now()-i*86400000);const k=d.toISOString().slice(0,10);idx[k]=days.length;days.push({label:d.toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'}),n:0});}
     merged.forEach(p=>{const k=(p.merged_at||'').slice(0,10); if(k in idx) days[idx[k]].n++;});
     bar('prChart',days.map(d=>d.label),days.map(d=>d.n),'#7c3aed');
 

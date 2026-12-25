@@ -98,3 +98,43 @@ describe('mermaid export survives punctuation in user text', () => {
     expect(importFromMermaid(exportCurrent()).title).toBe('Rev 2: the sequel');
   });
 });
+
+describe('mermaid export — specials and colours', () => {
+  it.each([
+    'x [y]',
+    'a | b',
+    'C#35; &quot; &#91; #quot; <br/> #3 done',
+  ])('round-trips the title %s exactly', (title) => {
+    seedEntity(title, 'effect');
+    const back = importFromMermaid(exportCurrent());
+    expect(Object.values(back.entities).map((e) => e.title)).toEqual([title]);
+  });
+
+  it("uses Mermaid's entity syntax and keeps an edge labelled with a pipe", () => {
+    const { a, b } = seedConnectedPair();
+    const edge = Object.values(useDocumentStore.getState().doc.edges).find(
+      (e) => e.sourceId === a.id && e.targetId === b.id
+    );
+    if (!edge) throw new Error('edge missing');
+    useDocumentStore.getState().updateEdge(edge.id, { label: 'if [x] | y' });
+    const md = exportCurrent();
+    expect(md).toContain('|"if #91;x#93; #124; y"|');
+    expect(Object.values(importFromMermaid(md).edges).map((e) => e.label)).toEqual(['if [x] | y']);
+  });
+
+  it.each([
+    ['#abc', 'stroke:#aabbcc,stroke-width:2px,fill:#aabbcc1a;'],
+    ['rgb(1, 2, 3)', 'stroke:#010203,stroke-width:2px,fill:#0102031a;'],
+    ['red', 'stroke:red,stroke-width:2px;'],
+    ['hsl(1, 2%, 3%)', 'stroke-width:2px;'],
+  ])('writes a valid classDef for the colour %s', (color, style) => {
+    const e = seedEntity('x', 'effect');
+    const doc = useDocumentStore.getState().doc;
+    const md = exportToMermaid({
+      ...doc,
+      entities: { [e.id]: { ...e, type: 'risk' as never } },
+      customEntityClasses: { risk: { id: 'risk', label: 'Risk', color } },
+    });
+    expect(md).toContain(`classDef type_risk ${style}`);
+  });
+});

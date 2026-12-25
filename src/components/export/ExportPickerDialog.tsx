@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import { useEffect, useRef } from 'react';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import { redactDocument } from '@/domain/redact';
+import type { TPDocument } from '@/domain/types';
 import { getCanvasNodes } from '@/services/canvasRef';
 import {
   copyPngToClipboard,
@@ -27,7 +28,8 @@ import {
   exportVGL,
 } from '@/services/exporters';
 import { exportECWorkshopSheet } from '@/services/exporters/ecWorkshopExport';
-import { hasNonLatin1 } from '@/services/exporters/pdfShared';
+import { hasUnprintablePdfChars } from '@/services/exporters/pdfShared';
+import { log } from '@/services/logger';
 import { generateShareLink, SHARE_LINK_SOFT_WARN_BYTES } from '@/services/shareLink';
 import { getLastExportId, recordLastExport } from '@/services/storage/recentExports';
 import { type RootStore, useDocumentStore } from '@/store';
@@ -77,6 +79,16 @@ type ExportCategory = {
   items: ExportAction[];
 };
 
+/** Run an image export, or say why nothing was saved when the canvas is empty. */
+const exportImage = async (
+  s: RootStore,
+  run: (doc: TPDocument, nodes: ReturnType<typeof getCanvasNodes>) => Promise<void>
+): Promise<void> => {
+  const nodes = getCanvasNodes();
+  if (nodes.length === 0) s.showToast('info', 'Nothing to export — the canvas is empty.');
+  else await run(currentDoc(s), nodes);
+};
+
 const EXPORT_CATEGORIES: ExportCategory[] = [
   {
     title: 'Images',
@@ -104,25 +116,19 @@ const EXPORT_CATEGORIES: ExportCategory[] = [
         id: 'png',
         label: 'PNG (2×)',
         hint: 'Raster, 2× density, theme-aware. Best for slides.',
-        run: async (s) => {
-          await exportPNG(currentDoc(s), getCanvasNodes());
-        },
+        run: (s) => exportImage(s, exportPNG),
       },
       {
         id: 'jpeg',
         label: 'JPEG (2×)',
         hint: 'Smaller file than PNG, no transparency.',
-        run: async (s) => {
-          await exportJPEG(currentDoc(s), getCanvasNodes());
-        },
+        run: (s) => exportImage(s, exportJPEG),
       },
       {
         id: 'svg',
         label: 'SVG',
         hint: 'Vector, sharp at any zoom. Best for design tools.',
-        run: async (s) => {
-          await exportSVG(currentDoc(s), getCanvasNodes());
-        },
+        run: (s) => exportImage(s, exportSVG),
       },
     ],
   },
@@ -160,10 +166,8 @@ const EXPORT_CATEGORIES: ExportCategory[] = [
           }
           // Session 193 — the sheet renders through jsPDF's Latin-1 fonts, so
           // flag when a slot title carries characters those fonts can't draw.
-          const caution = hasNonLatin1(
-            Object.values(activeDoc.entities)
-              .map((e) => e.title)
-              .join('\n')
+          const caution = hasUnprintablePdfChars(
+            [activeDoc.title, ...Object.values(activeDoc.entities).map((e) => e.title)].join('\n')
           )
             ? ' Note: some characters fall outside the PDF fonts (Latin-1) and may not render.'
             : '';
@@ -397,28 +401,30 @@ export function ExportPickerDialog() {
   // Session 134 — surfaced separately so the `requiresEntityType` filter
   // below can short-circuit on docs that have no UDEs without forcing a
   // full doc-tree subscription. Session 135 / Perf #17 — replaced the
-  // `Object.values().some()` scan with the cached `entitiesOfType`
+  // `Object.values().some()` scan with the cached `entitiesOfBuiltin`
   // index (O(1) Map.get); the selector still re-runs on every snapshot,
   // but the per-call cost drops from O(N) to O(1) and the boolean
   // result stays stable across non-UDE mutations so the component
   // doesn't re-render unnecessarily.
-  const hasAnyUde = useDocumentStore((s) => entitiesOfType(currentDoc(s), 'ude').length > 0);
+  const hasAnyUde = useDocumentStore((s) => entitiesOfBuiltin(currentDoc(s), 'ude').length > 0);
   // Session 135 / spec major gap #7 — parallel guard for the TT-task
   // CSV export. Same O(1) cached lookup pattern as `hasAnyUde`.
-  const hasAnyAction = useDocumentStore((s) => entitiesOfType(currentDoc(s), 'action').length > 0);
+  const hasAnyAction = useDocumentStore(
+    (s) => entitiesOfBuiltin(currentDoc(s), 'action').length > 0
+  );
   // Parallel guard for the PRT ordered-plan CSV export. The
   // `requiresEntityType: 'intermediateObjective'` flag was declared when the
   // export shipped (Session 162) but never wired into the filter below, so the
   // option surfaced on every document — the empty-CSV trap it was meant to
   // avoid. Same O(1) cached lookup as `hasAnyUde` / `hasAnyAction`.
   const hasAnyIntermediateObjective = useDocumentStore(
-    (s) => entitiesOfType(currentDoc(s), 'intermediateObjective').length > 0
+    (s) => entitiesOfBuiltin(currentDoc(s), 'intermediateObjective').length > 0
   );
   // Parallel guard for the interference-ranking CSV. Obstacles double as ID
   // interferences; paired with the `onlyOnIDDoc` gate below, this keeps the
   // option off empty IDs (and off PRTs). Same O(1) cached lookup.
   const hasAnyObstacle = useDocumentStore(
-    (s) => entitiesOfType(currentDoc(s), 'obstacle').length > 0
+    (s) => entitiesOfBuiltin(currentDoc(s), 'obstacle').length > 0
   );
 
   // Session 193 — remember the last export format. Reopening the picker
@@ -452,7 +458,14 @@ export function ExportPickerDialog() {
     // surfaces its own toasts (success / error / info); we just
     // dispatch and close. Awaited so async exporters (PNG / JPEG /
     // SVG / EC workshop) finish before any subsequent state read.
-    await action.run(useDocumentStore.getState());
+    try {
+      await action.run(useDocumentStore.getState());
+    } catch (err) {
+      // Not every exporter catches its own failure, and the picker is already shut:
+      // without this a failed export is a click that did nothing.
+      log.error('Export failed', err);
+      useDocumentStore.getState().showToast('error', `Couldn't export "${action.label}".`);
+    }
   };
 
   return (

@@ -57,7 +57,7 @@ vi.mock('@/services/canvasRef', async () => {
     await vi.importActual<typeof import('@/services/canvasRef')>('@/services/canvasRef');
   return {
     ...actual,
-    getCanvasNodes: vi.fn(() => []),
+    getCanvasNodes: vi.fn(() => [{ id: 'n1' }]),
   };
 });
 
@@ -295,6 +295,20 @@ describe('ExportPickerDialog — click fires exporter and closes', () => {
     });
     expect(useDocumentStore.getState().exportPickerOpen).toBe(false);
     expect(exportPNG).toHaveBeenCalledOnce();
+  });
+
+  it('says so instead of doing nothing when the canvas is empty', async () => {
+    const { exportPNG } = await import('@/services/exporters');
+    const { getCanvasNodes } = await import('@/services/canvasRef');
+    vi.mocked(exportPNG).mockClear();
+    vi.mocked(getCanvasNodes).mockReturnValueOnce([]);
+    openPicker();
+    const { container } = render(<ExportPickerDialog />);
+    await act(async () => {
+      clickButton(container, 'PNG (2×)');
+    });
+    expect(exportPNG).not.toHaveBeenCalled();
+    expect(useDocumentStore.getState().toasts.at(-1)?.message).toMatch(/canvas is empty/);
   });
 
   it('clicking JPEG closes the picker and calls exportJPEG', async () => {

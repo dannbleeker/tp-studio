@@ -510,7 +510,14 @@ export const validateRecord = <T>(
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') {
       throw invalid(`${label}["${k}"]`, 'reserved key is not allowed');
     }
-    out[k] = validator(v, `${label}["${k}"]`);
+    const record = validator(v, `${label}["${k}"]`);
+    // Every lookup goes through the map key, so a record whose `id` disagrees
+    // can be seen but not edited. The key wins (edges already resolve by it);
+    // rejecting would cost the whole document on reload.
+    out[k] =
+      isObject(record) && typeof record.id === 'string' && record.id !== k
+        ? ({ ...record, id: k } as T)
+        : record;
   }
   return out;
 };

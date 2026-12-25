@@ -400,6 +400,13 @@ body {
   filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-accent-400) 65%, transparent));
 }
 
+/* The frame React Flow leaves over a finished marquee is a drag handle for the
+ * group. Nodes aren't draggable here, so all it did was swallow the next click
+ * or right-click on the cards beneath it. The ring already marks them. */
+.react-flow__nodesselection {
+  display: none;
+}
+
 /* Session 134 — selection-anchored dimming, CSS-only architecture.
  * The earlier hook-based attempt (Session 133 commit `053a41c`) mapped
  * a className onto non-focus nodes inside a `useMemo`; the map+spread
@@ -430,6 +437,12 @@ body {
  * enable it. Without this, dragged nodes would lag visibly. */
 .react-flow__node.dragging {
   transition: none;
+}
+
+/* An image export deselects first and must not catch the un-dimming midway
+ * (see `withoutSelection`). */
+.tp-capturing .react-flow__viewport * {
+  transition: none !important;
 }
 
 /* Inspector slide-in. The aside already uses transform: translate-x-full

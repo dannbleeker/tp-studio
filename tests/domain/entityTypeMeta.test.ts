@@ -124,3 +124,9 @@ describe('EXAMPLE_BY_DIAGRAM', () => {
     }
   });
 });
+
+describe('resolveEntityTypeMeta — prototype keys', () => {
+  it.each(['constructor', 'toString', '__proto__'])('treats %s as unknown', (type) => {
+    expect(resolveEntityTypeMeta(type, {}).label).toBe(type);
+  });
+});

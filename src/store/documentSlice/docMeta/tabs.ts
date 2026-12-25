@@ -5,10 +5,11 @@
  * full-document swaps (`setDocument` / `newDocument`).
  *
  * These manage history (park/restore per-tab stacks, or a single undo entry on
- * a swap) directly rather than via `applyDocChange`, so the two helpers used
- * only here — `performDocumentSwap` and `activeDocEphemeralReset` — live here.
+ * a swap) directly rather than via `applyDocChange`, so `performDocumentSwap`
+ * lives here.
  */
 
+import { withoutControlChars } from '@/domain/controlChars';
 import { createDocument } from '@/domain/factory';
 import { newDocumentId } from '@/domain/ids';
 import {
@@ -21,11 +22,11 @@ import {
 import type { DiagramType, DocumentId, TPDocument } from '@/domain/types';
 import { flushPersist, persistDebounced } from '@/services/storage/persistDebounced';
 import { activeDocState, setActiveDoc } from '../../activeDoc';
+import { activeDocEphemeralReset } from '../../activeDocEphemeral';
 import { applyTabSwitchHistory, pushHistoryEntry, stashHistory } from '../../historySlice';
-import { autoSnapshotOutgoing } from '../../revisionsSlice';
+import { autoSnapshotOutgoing, snapshotSupersededSavedDoc } from '../../revisionsSlice';
 import { currentDoc } from '../../selectors';
-import { speculationDefaults } from '../../uiSlice/speculationSlice';
-import { stripLinksToDoc } from '../linkPrune';
+import { restoreLinksToDoc, stripLinksToDoc } from '../linkPrune';
 import type { DocMetaFactoryDeps } from './shared';
 
 export type TabActions = {
@@ -70,51 +71,20 @@ export type TabActions = {
   deleteSavedDoc: (id: DocumentId) => void;
 };
 
-/**
- * The per-doc *ephemeral* UI state that must reset whenever the active
- * document changes. Every field keys off the *previous* doc's
- * entities/edges — the selection's ids, the editing-entity id, the
- * walkthrough's targetIds, the speculation overlay's entity→state map, and
- * `searchMatchIndex` (an index into the active doc's match list) — so
- * carrying any of it into a different document is a bug. Each doc-change
- * action (`setDocument` / `newDocument` / `openTab` / `switchTab` /
- * `closeTab`) spreads this, so a new action physically can't forget one.
- *
- * History (`past` / `future`) is deliberately NOT here — each caller swaps
- * or pushes it differently (tab park/restore vs. a single undo entry).
- */
-const activeDocEphemeralReset = () => ({
-  selection: { kind: 'none' as const },
-  editingEntityId: null,
-  walkthrough: { kind: 'closed' as const },
-  searchMatchIndex: 0,
-  // Compare / side-by-side are per-doc views of a revision in the CURRENT doc's
-  // history. A doc swap must clear them, or the entering tab is stuck in a ghost
-  // compare state: its revisions no longer contain the compared id, so the
-  // banner renders no diff (and no way to exit) while the canvas stays locked.
-  compareRevisionId: null,
-  sideBySideRevisionId: null,
-  // Session 183 — focusing any document leaves the Start (workspace) surface.
-  // Centralised here so every doc-entry path (the palette "New diagram", the
-  // diagram / template pickers, a Start tree card, the hero "Build a CRT")
-  // exits Start without each call site having to remember to.
-  startSection: null,
-  // Hoist is a view of ONE group in ONE document. Carried across a swap, the
-  // incoming doc doesn't contain that group, so `visibleEntityIdsForHoist`
-  // returns an empty set and the canvas renders nothing — while `Breadcrumb`
-  // also returns null, removing the affordance that would let the user climb
-  // back out. `groupsSlice` already guards this exact shape for `deleteGroup`;
-  // a doc swap is the same event by another route.
-  hoistedGroupId: null,
-  // Same class of bug, opposite symptom: the creation wizard is bound to the
-  // diagram type it was opened for, so a wizard left open across a tab switch
-  // kept answering into the NEW document — a Goal-Tree wizard minting Goal-Tree
-  // entities inside a CRT.
-  creationWizard: null,
-  ...speculationDefaults(),
-});
-
 export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
+  // Imports and share links keep their document id, so an incoming doc can be an
+  // OLDER copy of a tree that is saved but not open. Persisting it overwrites the
+  // newer body with no undo step, so keep that body in the tree's history first.
+  const keepSupersededSavedDoc = (incoming: TPDocument): void => {
+    if (get().docs[incoming.id]) return;
+    if (snapshotSupersededSavedDoc(incoming)) {
+      get().showToast(
+        'info',
+        'A different saved copy of this tree was replaced. The earlier copy is in its History.'
+      );
+    }
+  };
+
   // Shared "swap the active document" sequence used by `setDocument` and
   // `newDocument`: snapshot the outgoing doc as a revision (suppressed on a
   // restore swap; skipped for an empty fresh-boot doc), persist the incoming
@@ -122,8 +92,10 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
   // reset ephemeral UI state, persist the tabs manifest, push the outgoing doc
   // onto history, and refresh the revisions panel. Extracted so the two callers
   // can't drift out of sync.
-  const performDocumentSwap = (doc: TPDocument, reason: string): void => {
+  const performDocumentSwap = (incoming: TPDocument, reason: string): void => {
     const prev = currentDoc(get());
+    const doc = withoutControlChars(incoming, prev);
+    keepSupersededSavedDoc(doc);
     autoSnapshotOutgoing(prev, reason);
     persistDebounced(doc);
     flushPersist();
@@ -203,7 +175,7 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
       const { docs, activeDocId, doc } = get();
       const { docs: sweptDocs, changed } = stripLinksToDoc(docs, id);
       // Pre-sweep originals of the docs whose inbound links we're removing, so
-      // Undo can restore those links too (not just the deleted body).
+      // Undo can put those links back (not just the deleted body).
       const preSweep = changed
         .map((c) => docs[c.id])
         .filter((d): d is TPDocument => d !== undefined);
@@ -230,8 +202,15 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
               saveDocToLocalStorage(body);
               const restoredOpen: Record<string, TPDocument> = {};
               for (const d of preSweep) {
-                saveDocToLocalStorage(d);
-                if (get().docs[d.id]) restoredOpen[d.id] = d;
+                // Put back only the links, onto the doc as it is NOW. Restoring
+                // the captured body whole would discard any edit made to that
+                // doc while the toast was up.
+                const live = get().docs[d.id];
+                const current = live ?? loadSavedDoc(d.id);
+                if (!current) continue;
+                const relinked = restoreLinksToDoc(current, d, id);
+                saveDocToLocalStorage(relinked);
+                if (live) restoredOpen[d.id] = relinked;
               }
               set({
                 savedDocsVersion: get().savedDocsVersion + 1,
@@ -292,7 +271,8 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
     },
 
     // ── Multi-doc tabs (Phase 5, Batch 5.1) — the tab engine ─────────────
-    openTab: (doc) => {
+    openTab: (incoming) => {
+      const doc = withoutControlChars(incoming);
       const state = get();
       // Guard: a doc whose id is ALREADY open (e.g. re-importing a file that kept
       // its id, or a colleague's copy that preserved it) must not push a second
@@ -310,6 +290,7 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
       // a reload to restore it (Batch 5.4).
       flushPersist();
       saveDocToLocalStorage(state.doc);
+      keepSupersededSavedDoc(doc);
       const tabOrder = [...state.tabOrder, doc.id];
       set({
         doc,
@@ -426,7 +407,11 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
     reorderTabs: (order) => {
       const state = get();
       // Ignore anything that isn't a permutation of the current open set.
-      if (order.length !== state.tabOrder.length || !order.every((tid) => state.docs[tid])) {
+      if (
+        order.length !== state.tabOrder.length ||
+        new Set(order).size !== order.length ||
+        !order.every((tid) => state.docs[tid])
+      ) {
         return;
       }
       set({ tabOrder: order });
@@ -442,6 +427,14 @@ export function createTabActions({ get, set }: DocMetaFactoryDeps): TabActions {
       const cloned = importFromJSON(JSON.stringify(src));
       const copy: TPDocument = {
         ...cloned,
+        // Cross-document links are two-sided and the partners only point at the
+        // original, so the copy starts without any (as paste does).
+        entities: Object.fromEntries(
+          Object.entries(cloned.entities).map(([entityId, { links: _links, ...e }]) => [
+            entityId,
+            e,
+          ])
+        ),
         id: newDocumentId(),
         title: `${src.title} (copy)`,
         createdAt: Date.now(),

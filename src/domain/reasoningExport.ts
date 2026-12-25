@@ -1,10 +1,11 @@
 import type { CausalityLabel } from '@/store/uiSlice/types';
 import { findCoreDrivers } from './coreDriver';
 import { renderEdgeSentence, resolveEdgeConnector, topologicalEdgeOrder } from './edgeReading';
-import { DIAGRAM_TYPE_LABEL, resolveEntityTypeMeta } from './entityTypeMeta';
+import { DIAGRAM_TYPE_LABEL, isOfBuiltin, resolveEntityTypeMeta } from './entityTypeMeta';
 import {
   assumptionsForEdge,
-  entitiesOfType,
+  causalView,
+  entitiesOfBuiltin,
   incomingEdges,
   outgoingEdges,
   structuralEntities,
@@ -91,7 +92,7 @@ const renderPreamble = (doc: TPDocument): string[] => {
   }
 
   if (doc.diagramType === 'ec') {
-    const wants = entitiesOfType(doc, 'want')
+    const wants = entitiesOfBuiltin(doc, 'want')
       .slice()
       .sort((a, b) => a.annotationNumber - b.annotationNumber);
     if (wants.length >= 2 && wants[0] && wants[1]) {
@@ -124,6 +125,10 @@ const renderPreamble = (doc: TPDocument): string[] => {
  * don't have the triple shape fall back to per-edge sentences.
  */
 const ttTriples = (doc: TPDocument, label: CausalityLabel): string[] => {
+  const isAction = (id: string): boolean => {
+    const e = doc.entities[id];
+    return e !== undefined && isOfBuiltin(e.type, 'action', doc.customEntityClasses);
+  };
   const lines: string[] = [];
   const byTarget = new Map<string, Edge[]>();
   for (const e of Object.values(doc.edges)) {
@@ -142,11 +147,8 @@ const ttTriples = (doc: TPDocument, label: CausalityLabel): string[] => {
     if (seen.has(e.targetId)) continue;
     seen.add(e.targetId);
     const feeds = byTarget.get(e.targetId) ?? [];
-    const action = feeds.find((f) => doc.entities[f.sourceId]?.type === 'action');
-    const precondition = feeds.find((f) => {
-      const src = doc.entities[f.sourceId];
-      return src && src.type !== 'action';
-    });
+    const action = feeds.find((f) => isAction(f.sourceId));
+    const precondition = feeds.find((f) => doc.entities[f.sourceId] && !isAction(f.sourceId));
     const target = doc.entities[e.targetId];
     if (action && precondition && target) {
       const a = doc.entities[action.sourceId];
@@ -187,13 +189,13 @@ const appendCoreDriverSection = (lines: string[], doc: TPDocument): void => {
  * The ordered cause→effect read-out — one sentence per structural edge in
  * topological order (TT uses the AND-junctor triple form when the structure
  * supports it). The shared primitive behind both the Markdown narrative export
- * and the print / PDF "reasoning companion". Assumption endpoints are skipped.
+ * and the print / PDF "reasoning companion". Note edges are skipped.
  */
 export const buildReasoningSentences = (
   doc: TPDocument,
   label: CausalityLabel = DEFAULT_LABEL
 ): string[] => {
-  if (doc.diagramType === 'tt') return ttTriples(doc, label);
+  if (doc.diagramType === 'tt') return ttTriples(causalView(doc), label);
   const sentences: string[] = [];
   for (const eid of topologicalEdgeOrder(doc)) {
     const e = doc.edges[eid];
@@ -240,11 +242,12 @@ export const exportReasoningOutline = (
 ): string => {
   const lines = renderPreamble(doc);
   lines.push('', '## Reasoning (outline)');
+  const causal = causalView(doc);
 
   if (doc.diagramType === 'ec') {
-    lines.push(...renderEcOutline(doc));
+    lines.push(...renderEcOutline(causal));
   } else {
-    const terminals = findTerminals(doc);
+    const terminals = findTerminals(causal);
     if (terminals.length === 0) {
       // A document made only of a cycle has no terminal, and this used to
       // report "*No structural entities yet.*" with entities and edges plainly
@@ -264,9 +267,9 @@ export const exportReasoningOutline = (
           `### ${term.title.trim() || 'Untitled'} (${resolveEntityTypeMeta(term.type, doc.customEntityClasses).label})`
         );
         const visited = new Set<string>();
-        renderCausesInto(lines, doc, term.id, visited, 0, label);
+        renderCausesInto(lines, causal, term.id, visited, 0, label);
         // If the terminal has no incoming causes, surface that explicitly.
-        if (incomingEdges(doc, term.id).length === 0) {
+        if (incomingEdges(causal, term.id).length === 0) {
           lines.push('- *No causes drawn yet.*');
         }
       }
@@ -277,7 +280,7 @@ export const exportReasoningOutline = (
   return `${lines.join('\n').trimEnd()}\n`;
 };
 
-/** Terminal entities = no outgoing edges to non-assumption targets. */
+/** Terminal entities = no outgoing causal edges. */
 const findTerminals = (doc: TPDocument): Entity[] =>
   structuralEntities(doc)
     .filter((e) => {
@@ -320,8 +323,8 @@ const renderCausesInto = (
  */
 const renderEcOutline = (doc: TPDocument): string[] => {
   const lines: string[] = [];
-  const byType = (t: Entity['type']) =>
-    entitiesOfType(doc, t)
+  const byType = (t: 'goal' | 'need' | 'want') =>
+    entitiesOfBuiltin(doc, t)
       .slice()
       .sort((a, b) => a.annotationNumber - b.annotationNumber);
   const goal = byType('goal')[0];
@@ -336,7 +339,9 @@ const renderEcOutline = (doc: TPDocument): string[] => {
     const feedingWants = Object.values(doc.edges)
       .filter((e) => e.targetId === need.id)
       .map((e) => doc.entities[e.sourceId])
-      .filter((s): s is Entity => Boolean(s && s.type === 'want'));
+      .filter((s): s is Entity =>
+        Boolean(s && isOfBuiltin(s.type, 'want', doc.customEntityClasses))
+      );
     for (const w of feedingWants) {
       lines.push(`    - **Want:** "${w.title.trim() || 'Untitled'}"`);
     }

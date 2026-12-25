@@ -3,6 +3,7 @@ import { CheckCircle2, CornerDownRight, MapPin, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { CLR_CATEGORY_LABELS } from '@/domain/clrCategory';
 import type { Comment } from '@/domain/types';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { formatRelativeTime } from '../history/formatTime';
 import { Button } from '../ui/Button';
 
@@ -138,6 +139,7 @@ function CommentItem({
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();
               save();
@@ -236,6 +238,7 @@ function ReplyBox({
         autoFocus
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault();
             submit();

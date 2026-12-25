@@ -1,10 +1,23 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { exportToCsv } from '@/services/exporters/csvExport';
 import { applyCsvRows, parseEntitiesCsv } from '@/services/exporters/csvImport';
 import { resetStoreForTest, useDocumentStore } from '@/store';
 
 beforeEach(resetStoreForTest);
 
 describe('parseEntitiesCsv', () => {
+  it("re-imports the app's own CSV export, skipping its edge and group rows", () => {
+    const state = useDocumentStore.getState();
+    const a = state.addEntity({ type: 'effect', title: 'Cause' });
+    const b = state.addEntity({ type: 'effect', title: 'Result' });
+    state.connect(a.id, b.id);
+    state.createGroupFromSelection([a.id, b.id]);
+
+    const r = parseEntitiesCsv(exportToCsv(useDocumentStore.getState().doc));
+
+    expect(r.ok && r.rows.map((row) => row.title)).toEqual(['Cause', 'Result']);
+  });
+
   it('rejects an empty file', () => {
     const r = parseEntitiesCsv('');
     expect(r.ok).toBe(false);

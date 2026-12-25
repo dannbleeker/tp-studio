@@ -98,63 +98,97 @@ export type RevisionDiff = {
   groupsAdded: number;
   groupsRemoved: number;
   groupsChanged: number;
+  /** Assumption records added, removed or edited. */
+  assumptionsChanged: number;
+  /** Review comments added, removed or edited. */
+  commentsChanged: number;
+  /** 1 when a document-level field (title, author, System Scope…) differs. */
+  documentChanged: number;
 };
 
 const isManualDiagram = (doc: TPDocument): boolean => doc.diagramType === 'ec';
+
+/** "Not set" has several spellings (absent, `false`, `''`, empty list / map). */
+const isUnset = (v: unknown): boolean =>
+  v === undefined ||
+  v === false ||
+  v === '' ||
+  (typeof v === 'object' && v !== null && Object.keys(v).length === 0);
+
+/**
+ * Deep equality over persisted JSON. Comparing everything except a named skip
+ * list (rather than naming the fields that count) means a newly added field is
+ * diffed by default — an omission read as "No changes" and skipped the
+ * auto-snapshot.
+ */
+const contentEqual = (a: unknown, b: unknown, skip: ReadonlySet<string> = NO_SKIP): boolean => {
+  if (a === b) return true;
+  if (isUnset(a) && isUnset(b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  const ar = a as Record<string, unknown>;
+  const br = b as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(ar), ...Object.keys(br)])) {
+    if (skip.has(key)) continue;
+    const av = Object.hasOwn(ar, key) ? ar[key] : undefined;
+    const bv = Object.hasOwn(br, key) ? br[key] : undefined;
+    if (!contentEqual(av, bv)) return false;
+  }
+  return true;
+};
+
+const NO_SKIP: ReadonlySet<string> = new Set();
+const TIMESTAMPS: ReadonlySet<string> = new Set(['createdAt', 'updatedAt']);
+const ENTITY_SKIP: ReadonlySet<string> = new Set([
+  ...TIMESTAMPS,
+  'position',
+  'titleSize',
+  'ordering',
+]);
+/** Diffed per id elsewhere, or bookkeeping the user never authored. */
+const DOC_SKIP: ReadonlySet<string> = new Set([
+  ...TIMESTAMPS,
+  'id',
+  'schemaVersion',
+  'nextAnnotationNumber',
+  'systemScopeNudgeShown',
+  'entities',
+  'edges',
+  'groups',
+  'assumptions',
+  'comments',
+]);
 
 const entityContentEqual = (
   a: TPDocument['entities'][string],
   b: TPDocument['entities'][string],
   considerPosition: boolean
-): boolean => {
-  if (a.title !== b.title) return false;
-  if (a.type !== b.type) return false;
-  if ((a.description ?? '') !== (b.description ?? '')) return false;
-  if ((a.titleSize ?? 'md') !== (b.titleSize ?? 'md')) return false;
-  if ((a.ordering ?? -1) !== (b.ordering ?? -1)) return false;
-  if (Boolean(a.collapsed) !== Boolean(b.collapsed)) return false;
-  if (considerPosition) {
-    const ap = a.position;
-    const bp = b.position;
-    if (!ap !== !bp) return false;
-    if (ap && bp && (ap.x !== bp.x || ap.y !== bp.y)) return false;
-  }
-  return true;
-};
+): boolean =>
+  contentEqual(a, b, ENTITY_SKIP) &&
+  (a.titleSize ?? 'md') === (b.titleSize ?? 'md') &&
+  (a.ordering ?? -1) === (b.ordering ?? -1) &&
+  (!considerPosition || contentEqual(a.position, b.position));
 
 const edgeContentEqual = (
   a: TPDocument['edges'][string],
   b: TPDocument['edges'][string]
-): boolean => {
-  if (a.sourceId !== b.sourceId) return false;
-  if (a.targetId !== b.targetId) return false;
-  if (a.kind !== b.kind) return false;
-  if ((a.andGroupId ?? '') !== (b.andGroupId ?? '')) return false;
-  if ((a.orGroupId ?? '') !== (b.orGroupId ?? '')) return false;
-  if ((a.xorGroupId ?? '') !== (b.xorGroupId ?? '')) return false;
-  if ((a.weight ?? '') !== (b.weight ?? '')) return false;
-  if ((a.label ?? '') !== (b.label ?? '')) return false;
-  if ((a.description ?? '') !== (b.description ?? '')) return false;
-  if ((a.loopName ?? '') !== (b.loopName ?? '')) return false;
-  if ((a.loopNarrative ?? '') !== (b.loopNarrative ?? '')) return false;
-  if (Boolean(a.isBackEdge) !== Boolean(b.isBackEdge)) return false;
-  if (Boolean(a.isMutualExclusion) !== Boolean(b.isMutualExclusion)) return false;
-  if (Boolean(a.delay) !== Boolean(b.delay)) return false;
-  return true;
-};
+): boolean => contentEqual(a, b);
 
 const groupContentEqual = (
   a: TPDocument['groups'][string],
   b: TPDocument['groups'][string]
-): boolean => {
-  if (a.title !== b.title) return false;
-  if (a.color !== b.color) return false;
-  if (a.collapsed !== b.collapsed) return false;
-  if (a.memberIds.length !== b.memberIds.length) return false;
-  for (let i = 0; i < a.memberIds.length; i++) {
-    if (a.memberIds[i] !== b.memberIds[i]) return false;
+): boolean => contentEqual(a, b, TIMESTAMPS);
+
+/** Added + removed + edited records between two id-keyed maps. */
+const countRecordChanges = (
+  prev: Record<string, object> = {},
+  next: Record<string, object> = {}
+): number => {
+  let n = 0;
+  for (const id of new Set([...Object.keys(prev), ...Object.keys(next)])) {
+    if (!Object.hasOwn(prev, id) || !Object.hasOwn(next, id)) n += 1;
+    else if (!contentEqual(prev[id], next[id], TIMESTAMPS)) n += 1;
   }
-  return true;
+  return n;
 };
 
 /**
@@ -178,8 +212,8 @@ export const computeRevisionDiff = (prev: TPDocument, next: TPDocument): Revisio
   const allEntityIds = new Set<string>(Object.keys(prev.entities));
   for (const k of Object.keys(next.entities)) allEntityIds.add(k);
   for (const id of allEntityIds) {
-    const p = prev.entities[id];
-    const n = next.entities[id];
+    const p = Object.hasOwn(prev.entities, id) ? prev.entities[id] : undefined;
+    const n = Object.hasOwn(next.entities, id) ? next.entities[id] : undefined;
     if (!p && n) entitiesAdded += 1;
     else if (p && !n) entitiesRemoved += 1;
     else if (p && n && !entityContentEqual(p, n, positionMatters)) entitiesChanged += 1;
@@ -191,8 +225,8 @@ export const computeRevisionDiff = (prev: TPDocument, next: TPDocument): Revisio
   const allEdgeIds = new Set<string>(Object.keys(prev.edges));
   for (const k of Object.keys(next.edges)) allEdgeIds.add(k);
   for (const id of allEdgeIds) {
-    const p = prev.edges[id];
-    const n = next.edges[id];
+    const p = Object.hasOwn(prev.edges, id) ? prev.edges[id] : undefined;
+    const n = Object.hasOwn(next.edges, id) ? next.edges[id] : undefined;
     if (!p && n) edgesAdded += 1;
     else if (p && !n) edgesRemoved += 1;
     else if (p && n && !edgeContentEqual(p, n)) edgesChanged += 1;
@@ -204,8 +238,8 @@ export const computeRevisionDiff = (prev: TPDocument, next: TPDocument): Revisio
   const allGroupIds = new Set<string>(Object.keys(prev.groups));
   for (const k of Object.keys(next.groups)) allGroupIds.add(k);
   for (const id of allGroupIds) {
-    const p = prev.groups[id];
-    const n = next.groups[id];
+    const p = Object.hasOwn(prev.groups, id) ? prev.groups[id] : undefined;
+    const n = Object.hasOwn(next.groups, id) ? next.groups[id] : undefined;
     if (!p && n) groupsAdded += 1;
     else if (p && !n) groupsRemoved += 1;
     else if (p && n && !groupContentEqual(p, n)) groupsChanged += 1;
@@ -221,6 +255,9 @@ export const computeRevisionDiff = (prev: TPDocument, next: TPDocument): Revisio
     groupsAdded,
     groupsRemoved,
     groupsChanged,
+    assumptionsChanged: countRecordChanges(prev.assumptions, next.assumptions),
+    commentsChanged: countRecordChanges(prev.comments, next.comments),
+    documentChanged: contentEqual(prev, next, DOC_SKIP) ? 0 : 1,
   };
 };
 
@@ -253,8 +290,8 @@ const computeDetailedRevisionDiffUncached = (
   const entitiesRemoved = new Set<string>();
   const entitiesChanged = new Set<string>();
   for (const id of new Set([...Object.keys(prev.entities), ...Object.keys(next.entities)])) {
-    const p = prev.entities[id];
-    const n = next.entities[id];
+    const p = Object.hasOwn(prev.entities, id) ? prev.entities[id] : undefined;
+    const n = Object.hasOwn(next.entities, id) ? next.entities[id] : undefined;
     if (!p && n) entitiesAdded.add(id);
     else if (p && !n) entitiesRemoved.add(id);
     else if (p && n && !entityContentEqual(p, n, positionMatters)) entitiesChanged.add(id);
@@ -264,8 +301,8 @@ const computeDetailedRevisionDiffUncached = (
   const edgesRemoved = new Set<string>();
   const edgesChanged = new Set<string>();
   for (const id of new Set([...Object.keys(prev.edges), ...Object.keys(next.edges)])) {
-    const p = prev.edges[id];
-    const n = next.edges[id];
+    const p = Object.hasOwn(prev.edges, id) ? prev.edges[id] : undefined;
+    const n = Object.hasOwn(next.edges, id) ? next.edges[id] : undefined;
     if (!p && n) edgesAdded.add(id);
     else if (p && !n) edgesRemoved.add(id);
     else if (p && n && !edgeContentEqual(p, n)) edgesChanged.add(id);
@@ -275,8 +312,8 @@ const computeDetailedRevisionDiffUncached = (
   const groupsRemoved = new Set<string>();
   const groupsChanged = new Set<string>();
   for (const id of new Set([...Object.keys(prev.groups), ...Object.keys(next.groups)])) {
-    const p = prev.groups[id];
-    const n = next.groups[id];
+    const p = Object.hasOwn(prev.groups, id) ? prev.groups[id] : undefined;
+    const n = Object.hasOwn(next.groups, id) ? next.groups[id] : undefined;
     if (!p && n) groupsAdded.add(id);
     else if (p && !n) groupsRemoved.add(id);
     else if (p && n && !groupContentEqual(p, n)) groupsChanged.add(id);
@@ -344,7 +381,10 @@ export const isEmptyDiff = (d: RevisionDiff): boolean =>
   d.edgesChanged === 0 &&
   d.groupsAdded === 0 &&
   d.groupsRemoved === 0 &&
-  d.groupsChanged === 0;
+  d.groupsChanged === 0 &&
+  d.assumptionsChanged === 0 &&
+  d.commentsChanged === 0 &&
+  d.documentChanged === 0;
 
 const pluralize = (n: number, singular: string, plural?: string): string =>
   `${n} ${n === 1 ? singular : (plural ?? `${singular}s`)}`;
@@ -382,6 +422,10 @@ export const summarizeRevisionDiff = (d: RevisionDiff): string => {
     changedBits.push(`${pluralize(d.entitiesChanged, 'entity', 'entities')} changed`);
   if (d.edgesChanged > 0) changedBits.push(`${pluralize(d.edgesChanged, 'edge')} changed`);
   if (d.groupsChanged > 0) changedBits.push(`${pluralize(d.groupsChanged, 'group')} changed`);
+  if (d.assumptionsChanged > 0)
+    changedBits.push(`${pluralize(d.assumptionsChanged, 'assumption')} changed`);
+  if (d.commentsChanged > 0) changedBits.push(`${pluralize(d.commentsChanged, 'comment')} changed`);
+  if (d.documentChanged > 0) changedBits.push('document details changed');
   if (changedBits.length > 0) parts.push(changedBits.join(', '));
 
   return parts.join(', ');

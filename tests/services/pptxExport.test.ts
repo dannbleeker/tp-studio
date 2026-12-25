@@ -4,6 +4,7 @@ import {
   buildSentencesForTest,
   chunkForTest,
   computeCanvasBands,
+  coverTitle,
   pngDimensions,
 } from '@/services/exporters/pptxExport';
 import { resetStoreForTest, useDocumentStore } from '@/store';
@@ -37,7 +38,21 @@ describe('pngDimensions', () => {
   });
 });
 
+describe('coverTitle', () => {
+  it('shrinks and finally cuts a long title so it stays in its box', () => {
+    expect(coverTitle('Late deliveries')).toEqual({ text: 'Late deliveries', fontSize: 32 });
+    expect(coverTitle('x'.repeat(76)).fontSize).toBeLessThan(24);
+    const cut = coverTitle('y'.repeat(500));
+    expect(cut.text).toHaveLength(220);
+    expect(cut.text.endsWith('…')).toBe(true);
+  });
+});
+
 describe('computeCanvasBands', () => {
+  it('shows one whole picture rather than hundreds of unreadable slides', () => {
+    expect(computeCanvasBands(86, 16384)).toEqual([expect.objectContaining({ crop: false })]);
+  });
+
   it('returns a single non-crop entry for a landscape / near-square diagram', () => {
     const bands = computeCanvasBands(1600, 500); // wide → fits one slide box
     expect(bands).toHaveLength(1);

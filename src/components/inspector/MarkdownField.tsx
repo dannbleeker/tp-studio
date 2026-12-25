@@ -49,9 +49,12 @@ export function MarkdownField({
   const effectiveMode = locked ? 'preview' : mode;
 
   return (
+    // A group, not a `<label>`: the mode buttons and the preview would
+    // otherwise sit inside the label and steal its name / clicks.
     <Field
+      as="group"
       label={
-        <div className="flex items-center justify-between gap-2">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
           <span>{label}</span>
           {!locked && (
             <div className="flex items-center gap-0.5 rounded-md border border-neutral-200 bg-neutral-100 p-0.5 dark:border-neutral-800 dark:bg-neutral-900">
@@ -70,6 +73,7 @@ export function MarkdownField({
     >
       {effectiveMode === 'edit' ? (
         <textarea
+          aria-label={label}
           className="w-full resize-y rounded-md border border-neutral-200 bg-white px-2 py-1.5 font-mono text-neutral-900 text-xs leading-relaxed outline-hidden focus:border-accent-400 focus:ring-1 focus:ring-accent-400 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100"
           rows={rows}
           placeholder={placeholder}

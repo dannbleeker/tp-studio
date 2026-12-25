@@ -1,6 +1,8 @@
-import { createDocument, createEdge, createEntity, createGroup } from '../factory';
+import { createDocument, createEdge, createEntity, createGroup, defaultEdgeKind } from '../factory';
+import { pruneSingletonJunctors } from '../graphPrune';
+import { isDiagramType } from '../guards';
+import { isInheritedKey } from '../persistenceFieldValidators';
 import type {
-  DiagramType,
   Edge,
   EdgeId,
   Entity,
@@ -155,20 +157,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
   // Accept any diagram type our app currently knows about. Unknown
   // values fall back to CRT so a file from a future version still
   // imports with sane defaults.
-  const KNOWN_DIAGRAMS: Record<string, true> = {
-    crt: true,
-    frt: true,
-    prt: true,
-    tt: true,
-    ec: true,
-    st: true,
-    goalTree: true,
-    nbr: true,
-    id: true,
-    freeform: true,
-  };
-  const diagramType =
-    diagramTypeAttr && KNOWN_DIAGRAMS[diagramTypeAttr] ? (diagramTypeAttr as DiagramType) : 'crt';
+  const diagramType = isDiagramType(diagramTypeAttr) ? diagramTypeAttr : 'crt';
   const baseDoc = createDocument(diagramType);
   const seedTitle = rootAttrs.get('title');
   const seedAuthor = rootAttrs.get('author');
@@ -217,6 +206,16 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     }
   }
 
+  // A preserved id is only honoured once, and never when it names an inherited
+  // object key: the saved document would be refused on the next load.
+  const takenIds = new Set<string>();
+  const preservedOr = (preserved: string | undefined, minted: string): string => {
+    const id =
+      preserved && !isInheritedKey(preserved) && !takenIds.has(preserved) ? preserved : minted;
+    takenIds.add(id);
+    return id;
+  };
+
   // First pass: build entities (everything that's an actual entity vertex).
   const entityByEid = new Map<string, Entity>();
   let annotationCounter = Number.isFinite(seedNextAnnotation) ? seedNextAnnotation : 1;
@@ -234,7 +233,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     });
     const finalEntity: Entity = {
       ...entity,
-      id: (preservedId || entity.id) as EntityId,
+      id: preservedOr(preservedId, entity.id) as EntityId,
       ...(description ? { description } : {}),
     };
     entityByEid.set(v.eid, finalEntity);
@@ -268,8 +267,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
   // A file written by TP Studio carries `tp-studio-kind` on every edge. A NATIVE
   // Flying Logic file carries none, so fall back on the diagram's primary logic:
   // an Evaporating Cloud and a Goal Tree read "in order to X we must Y".
-  const fallbackKind: EdgeKind =
-    diagramType === 'ec' || diagramType === 'goalTree' ? 'necessity' : 'sufficiency';
+  const fallbackKind: EdgeKind = defaultEdgeKind(diagramType);
   const kindOf = (v: string | undefined): EdgeKind => (isEdgeKind(v) ? v : fallbackKind);
   const rawEdges: RawEdge[] = [];
   if (edgesEl) {
@@ -293,7 +291,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
   }
 
   // Group edges by whether they touch a junctor.
-  // junctor → outgoing edges (one expected per junctor, pointing at the final target)
+  // junctor → outgoing edges (entities or further junctors)
   const junctorOut = new Map<string, RawEdge[]>();
   // junctor → incoming edges (one per AND-grouped source)
   const junctorIn = new Map<string, RawEdge[]>();
@@ -305,11 +303,13 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
       const list = junctorOut.get(e.source) ?? [];
       list.push(e);
       junctorOut.set(e.source, list);
-    } else if (targetIsJunctor) {
+    }
+    if (targetIsJunctor) {
       const list = junctorIn.get(e.target) ?? [];
       list.push(e);
       junctorIn.set(e.target, list);
-    } else {
+    }
+    if (!sourceIsJunctor && !targetIsJunctor) {
       directEdges.push(e);
     }
   }
@@ -322,7 +322,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     const created = createEdge({ sourceId: source.id, targetId: target.id });
     finalEdges.push({
       ...created,
-      id: (e.tpStudioId || created.id) as EdgeId,
+      id: preservedOr(e.tpStudioId, created.id) as EdgeId,
       // `createEdge` hardcodes 'sufficiency'; restore the carried kind.
       kind: e.kind,
       ...(e.mutex ? { isMutualExclusion: true } : {}),
@@ -331,64 +331,85 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     });
   }
 
-  // Expand junctors into junctor-grouped edges. Pick the kind based on
-  // which `tp-studio-*-group-id` attribute is present on the junctor
-  // vertex; default to AND for backwards compatibility with files
-  // written before Bundle 8.
-  for (const [junctorEid, outEdges] of junctorOut) {
-    const inEdges = junctorIn.get(junctorEid) ?? [];
-    if (inEdges.length === 0) continue;
-    const target = outEdges[0]?.target;
-    if (!target) continue;
-    const targetEntity = entityByEid.get(target);
-    if (!targetEntity) continue;
-    const junctorVertex = vertices.get(junctorEid);
-    const preservedAnd = junctorVertex?.attrs.get('tp-studio-and-group-id');
-    const preservedOr = junctorVertex?.attrs.get('tp-studio-or-group-id');
-    const preservedXor = junctorVertex?.attrs.get('tp-studio-xor-group-id');
-    // Determine which kind to apply. AND > OR > XOR for the legacy case
-    // where multiple attributes accidentally landed; otherwise the
-    // attribute that's set wins. Default mints an AND group when no
-    // preserved id is found (covers files written by older TP Studio
-    // builds + native FL files where junctors are implicitly AND).
-    let groupKind: 'and' | 'or' | 'xor' = 'and';
-    let preservedId: string | undefined;
-    if (preservedAnd) {
-      groupKind = 'and';
-      preservedId = preservedAnd;
-    } else if (preservedOr) {
-      groupKind = 'or';
-      preservedId = preservedOr;
-    } else if (preservedXor) {
-      groupKind = 'xor';
-      preservedId = preservedXor;
+  // Expand junctors into junctor-grouped edges. A junctor may fan out to
+  // several targets and may feed other junctors; our model only has flat
+  // groups per target, so each (target, group) pair gets its own group id.
+  type JunctorKind = 'and' | 'or' | 'xor';
+  // The `tp-studio-*-group-id` attribute on the junctor vertex picks the kind
+  // (AND > OR > XOR if several accidentally landed). Default is AND, covering
+  // older TP Studio builds + native FL files where junctors are implicitly AND.
+  const junctorInfo = (eid: string): { kind: JunctorKind; preservedId?: string } => {
+    const attrs = vertices.get(eid)?.attrs;
+    for (const kind of ['and', 'or', 'xor'] as const) {
+      const preservedId = attrs?.get(`tp-studio-${kind}-group-id`);
+      if (preservedId) return { kind, preservedId };
     }
-    const mintedId = preservedId || `${groupKind}-${Math.random().toString(36).slice(2, 10)}`;
-    const groupFields = (() => {
-      if (groupKind === 'and') return { andGroupId: mintedId };
-      if (groupKind === 'or') return { orGroupId: mintedId };
-      return { xorGroupId: mintedId };
-    })();
-    for (const inE of inEdges) {
+    return { kind: 'and' };
+  };
+
+  const usedGroupIds = new Set<string>();
+  const seenPairs = new Set<string>(finalEdges.map((e) => `${e.sourceId}>${e.targetId}`));
+
+  /** Emit the group junctor `eid` forms on `target`. `visited` stops cycles. */
+  const expand = (eid: string, target: Entity, visited: Set<string>): void => {
+    if (visited.has(eid)) return;
+    visited.add(eid);
+    const { kind, preservedId } = junctorInfo(eid);
+    let groupId = preservedId || `${kind}-${Math.random().toString(36).slice(2, 10)}`;
+    for (let n = 2; usedGroupIds.has(groupId); n++) groupId = `${preservedId}-${n}`;
+    usedGroupIds.add(groupId);
+
+    // Same-kind junctors flatten into this group; a different kind cannot
+    // nest, so it becomes its own group on the same target.
+    const members: RawEdge[] = [];
+    const others: string[] = [];
+    const flattened = new Set<string>([eid]);
+    const queue = [eid];
+    for (let i = 0; i < queue.length; i++) {
+      for (const inE of junctorIn.get(queue[i] ?? '') ?? []) {
+        if (!vertices.get(inE.source)?.isJunctor) members.push(inE);
+        else if (junctorInfo(inE.source).kind !== kind) others.push(inE.source);
+        else if (!flattened.has(inE.source)) {
+          flattened.add(inE.source);
+          visited.add(inE.source);
+          queue.push(inE.source);
+        }
+      }
+    }
+
+    for (const inE of members) {
       const source = entityByEid.get(inE.source);
-      if (!source) continue;
-      // `createEdge` takes andGroupId via its params; for OR / XOR we
-      // attach the field directly after creation.
-      const created = createEdge({
-        sourceId: source.id,
-        targetId: targetEntity.id,
-        ...(groupKind === 'and' ? { andGroupId: mintedId } : {}),
-      });
+      if (!source || source === target) continue;
+      const pair = `${source.id}>${target.id}`;
+      if (seenPairs.has(pair)) continue;
+      seenPairs.add(pair);
+      const created = createEdge({ sourceId: source.id, targetId: target.id });
+      // The preserved edge id can only be used once when a junctor fans out.
+      const id = preservedOr(inE.tpStudioId, created.id);
       finalEdges.push({
         ...created,
-        ...groupFields,
-        id: (inE.tpStudioId || created.id) as EdgeId,
+        ...(kind === 'and'
+          ? { andGroupId: groupId }
+          : kind === 'or'
+            ? { orGroupId: groupId }
+            : { xorGroupId: groupId }),
+        id: id as EdgeId,
         // `createEdge` hardcodes 'sufficiency'; restore the carried kind.
         kind: inE.kind,
         ...(inE.mutex ? { isMutualExclusion: true } : {}),
         ...(inE.label ? { label: inE.label } : {}),
         ...(inE.weight ? { weight: inE.weight } : {}),
       });
+    }
+    for (const other of others) expand(other, target, visited);
+  };
+
+  // Start from each junctor → entity edge; junctor → junctor links are
+  // followed backwards from there.
+  for (const [junctorEid, outEdges] of junctorOut) {
+    for (const out of outEdges) {
+      const target = entityByEid.get(out.target);
+      if (target) expand(junctorEid, target, new Set());
     }
   }
 
@@ -412,7 +433,7 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     const created = createGroup({ title, color, memberIds: [] });
     const finalGroup: Group = {
       ...created,
-      id: (preservedId || created.id) as GroupId,
+      id: preservedOr(preservedId, created.id) as GroupId,
       collapsed: v.collapsed,
     };
     groupByEid.set(v.eid, finalGroup);
@@ -448,7 +469,8 @@ export const importFromFlyingLogic = (xml: string): TPDocument => {
     ...(seedAuthor ? { author: seedAuthor } : {}),
     ...(seedDescription ? { description: seedDescription } : {}),
     entities,
-    edges,
+    // A junctor with one usable input is just a plain arrow.
+    edges: pruneSingletonJunctors(edges),
     groups,
     nextAnnotationNumber: Number.isFinite(seedNextAnnotation)
       ? seedNextAnnotation

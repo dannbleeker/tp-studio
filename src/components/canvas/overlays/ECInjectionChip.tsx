@@ -1,5 +1,5 @@
 import { Syringe } from 'lucide-react';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -26,7 +26,9 @@ export function ECInjectionChip() {
   // Narrow selector — only re-emits when the injection count changes.
   // Reads through the cached by-type index so flipping entities in/out
   // of `injection` is the only thing that allocates work here.
-  const injectionCount = useDocumentStore((s) => entitiesOfType(currentDoc(s), 'injection').length);
+  const injectionCount = useDocumentStore(
+    (s) => entitiesOfBuiltin(currentDoc(s), 'injection').length
+  );
   const requestInjectionsView = useDocumentStore((s) => s.requestECInjectionsView);
 
   if (!isEC) return null;

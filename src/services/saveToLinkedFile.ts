@@ -37,8 +37,9 @@ export const saveToLinkedFile = async (s: DocumentStore): Promise<LinkedSaveResu
   try {
     await writeTextToHandle(linked.handle, exportToJSON(doc));
     // Re-link to re-stamp `savedAt` (and notify the title chip) — the handle +
-    // name are unchanged, only the timestamp advances so the doc reads "clean".
-    await linkFile(doc.id, linked.handle);
+    // name are unchanged. The stamp is the version WRITTEN, not the time the
+    // write finished: an edit made meanwhile is not in the file.
+    await linkFile(doc.id, linked.handle, doc.updatedAt);
     s.showToast('success', `Saved to ${linked.name}.`);
     return 'saved';
   } catch (err) {

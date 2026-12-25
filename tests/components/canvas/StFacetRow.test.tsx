@@ -447,3 +447,13 @@ describe('StFacetRow — event propagation inside textarea', () => {
     expect(parentMousedDown).toBe(false);
   });
 });
+
+describe('StFacetRow — IME composition', () => {
+  it('keeps editing on the composing Enter', () => {
+    const id = seedEntityWithAttr('stStrategy', 'old');
+    render(<StFacetRow entityId={id} attrKey="stStrategy" label="Strategy" value="old" />);
+    fireEvent.doubleClick(screen.getByRole('button'));
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', keyCode: 229 });
+    expect(screen.queryByRole('textbox')).not.toBeNull();
+  });
+});

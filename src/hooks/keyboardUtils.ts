@@ -40,3 +40,22 @@ export const isInteractiveTarget = (target: EventTarget | null): boolean => {
   if (!el || typeof el.closest !== 'function') return false;
   return el.closest('button, a[href], select, [role="button"], [role="menuitem"]') !== null;
 };
+
+/**
+ * True while an IME is composing (CJK input and friends): the Enter / Escape
+ * that accepts or cancels a candidate must not also commit or cancel the field.
+ * keyCode 229 covers Safari, which fires the confirming keydown after
+ * `compositionend` with `isComposing` already false.
+ */
+export const isImeComposing = (e: {
+  keyCode: number;
+  isComposing?: boolean;
+  nativeEvent?: { isComposing?: boolean };
+}): boolean => (e.nativeEvent?.isComposing ?? e.isComposing) === true || e.keyCode === 229;
+
+/** True when the event originated inside a dialog, whose keys are its own. */
+export const isDialogTarget = (target: EventTarget | null): boolean => {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  return el.closest('dialog, [role="dialog"]') !== null;
+};

@@ -75,7 +75,8 @@ export const pruneDanglingEdges = (
   let changed = false;
   const next: Record<string, Edge> = {};
   for (const [id, edge] of Object.entries(edges)) {
-    if (entities[edge.sourceId] && entities[edge.targetId]) {
+    // `hasOwn`: an imported endpoint "toString" would otherwise "exist".
+    if (Object.hasOwn(entities, edge.sourceId) && Object.hasOwn(entities, edge.targetId)) {
       next[id] = edge;
     } else {
       changed = true;
@@ -154,14 +155,14 @@ export const pruneComments = (
   const anchorAlive = (c: Comment): boolean =>
     c.anchor.kind === 'document' ||
     c.anchor.kind === 'point' ||
-    (c.anchor.kind === 'entity' && survivingEntities[c.anchor.entityId] !== undefined) ||
-    (c.anchor.kind === 'edge' && survivingEdges[c.anchor.edgeId] !== undefined) ||
+    (c.anchor.kind === 'entity' && Object.hasOwn(survivingEntities, c.anchor.entityId)) ||
+    (c.anchor.kind === 'edge' && Object.hasOwn(survivingEdges, c.anchor.edgeId)) ||
     // An assumption-anchored comment survives while its record does. When the
     // caller doesn't pass the surviving-assumptions map (most delete paths don't
     // touch assumptions), treat it as alive rather than pruning it blindly.
     (c.anchor.kind === 'assumption' &&
       (survivingAssumptions === undefined ||
-        survivingAssumptions[c.anchor.assumptionId] !== undefined));
+        Object.hasOwn(survivingAssumptions, c.anchor.assumptionId)));
   const next: Record<string, Comment> = {};
   let dropped = 0;
   for (const [id, c] of Object.entries(comments)) {

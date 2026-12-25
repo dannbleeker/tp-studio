@@ -102,7 +102,11 @@ export function Modal({
         ref={dialogRef}
         open
         className={clsx(
-          'w-full overflow-hidden rounded-xl border border-neutral-200 bg-white p-0 shadow-2xl dark:border-neutral-800 dark:bg-neutral-950',
+          // `relative`: the UA makes an open `<dialog>` absolute, which takes it out
+          // of the centring flex row and pins it to the left edge.
+          // Scrolls when taller than a phone or landscape screen.
+          'relative w-full overflow-y-auto overflow-x-hidden rounded-xl border border-neutral-200 bg-white p-0 shadow-2xl dark:border-neutral-800 dark:bg-neutral-950',
+          align === 'top' ? 'max-h-[calc(85dvh-1rem)]' : 'max-h-[calc(100dvh-2rem)]',
           widthClass
         )}
         aria-modal="true"

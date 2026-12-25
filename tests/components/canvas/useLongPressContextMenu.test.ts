@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLongPressContextMenu } from '@/components/canvas/hooks/useLongPressContextMenu';
 import { resetStoreForTest, useDocumentStore } from '@/store';
-import { seedEntity } from '../../helpers/seedDoc';
+import { seedConnectedPair, seedEntity } from '../../helpers/seedDoc';
 
 beforeEach(() => {
   resetStoreForTest();
@@ -19,6 +19,12 @@ afterEach(() => {
 const s = () => useDocumentStore.getState();
 const handlers = () => renderHook(() => useLongPressContextMenu()).result.current;
 
+const pressTarget = (className: string): HTMLElement => {
+  const el = document.createElement('div');
+  el.className = className;
+  return el;
+};
+
 // A pointer event stub carrying only the fields the hook reads.
 const ptr = (over: Partial<ReactPointerEvent>): ReactPointerEvent =>
   ({
@@ -26,6 +32,7 @@ const ptr = (over: Partial<ReactPointerEvent>): ReactPointerEvent =>
     clientX: 100,
     clientY: 200,
     pointerId: 1,
+    target: pressTarget('react-flow__pane'),
     ...over,
   }) as ReactPointerEvent;
 
@@ -62,10 +69,19 @@ describe('useLongPressContextMenu', () => {
   });
 
   it('opens the edge menu when the press lands on an edge', () => {
-    pointAt({ edge: 'e1' });
+    const { edge } = seedConnectedPair();
+    pointAt({ edge: edge.id });
     handlers().onPointerDown(ptr({}));
     vi.advanceTimersByTime(500);
-    expect(s().contextMenu).toMatchObject({ open: true, target: { kind: 'edge', id: 'e1' } });
+    expect(s().contextMenu).toMatchObject({ open: true, target: { kind: 'edge', id: edge.id } });
+  });
+
+  it("opens nothing on a collapsed group's combined arrow, which is no real edge", () => {
+    pointAt({ edge: 'agg:g->e' });
+    handlers().onPointerDown(ptr({}));
+    vi.advanceTimersByTime(500);
+    expect(s().contextMenu.open).toBe(false);
+    expect(s().selection).toEqual({ kind: 'none' });
   });
 
   it('opens the pane menu on empty canvas', () => {
@@ -106,10 +122,36 @@ describe('useLongPressContextMenu', () => {
     const h = handlers();
     h.onPointerDown(ptr({}));
     vi.advanceTimersByTime(500);
-    const preventDefault = vi.fn();
-    const stopPropagation = vi.fn();
-    h.onClickCapture({ preventDefault, stopPropagation } as unknown as React.MouseEvent);
-    expect(preventDefault).toHaveBeenCalledOnce();
-    expect(stopPropagation).toHaveBeenCalledOnce();
+    // The finger may lift over a menu item, outside the canvas.
+    const item = document.createElement('button');
+    document.body.append(item);
+    const onItem = vi.fn();
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      item.addEventListener(type, onItem);
+      item.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    }
+    expect(onItem).not.toHaveBeenCalled();
+    item.click();
+    expect(onItem).toHaveBeenCalledOnce();
+  });
+
+  it('leaves long presses on canvas chrome alone', () => {
+    pointAt({});
+    handlers().onPointerDown(ptr({ target: pressTarget('wizard') }));
+    vi.advanceTimersByTime(500);
+    expect(s().contextMenu.open).toBe(false);
+  });
+
+  it('does not eat the next tap when the browser sent no click after the hold', () => {
+    pointAt({});
+    const h = handlers();
+    h.onPointerDown(ptr({}));
+    vi.advanceTimersByTime(500);
+    h.onPointerUp();
+    const onClick = vi.fn();
+    document.body.addEventListener('click', onClick, { once: true });
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    document.body.click();
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

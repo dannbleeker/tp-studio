@@ -64,3 +64,17 @@ describe('FL-GR2 — nested groups', () => {
     expect(outerNow?.memberIds.includes(inner.id)).toBe(false);
   });
 });
+
+describe('addToGroup — nesting moves a group', () => {
+  it('leaves the group in exactly one parent', () => {
+    const state = () => useDocumentStore.getState();
+    const entity = state().addEntity({ type: 'effect', title: 'A' });
+    const child = state().createGroupFromSelection([entity.id])!;
+    const first = state().createGroupFromSelection([child.id])!;
+    const other = state().addEntity({ type: 'effect', title: 'B' });
+    const second = state().createGroupFromSelection([other.id])!;
+    state().addToGroup(second.id, child.id);
+    expect(state().doc.groups[first.id]?.memberIds).toEqual([]);
+    expect(state().doc.groups[second.id]?.memberIds).toContain(child.id);
+  });
+});

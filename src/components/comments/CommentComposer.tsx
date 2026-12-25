@@ -2,6 +2,7 @@ import { MessageSquarePlus } from 'lucide-react';
 import { useState } from 'react';
 import { CLR_CATEGORIES, CLR_CATEGORY_LABELS, type ClrCategory } from '@/domain/clrCategory';
 import type { CommentAnchor } from '@/domain/types';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useDocumentStore } from '@/store';
 import { Button } from '../ui/Button';
 import type { AnchorDescription } from './anchors';
@@ -120,6 +121,7 @@ export function CommentComposer({
         placeholder="Add a review comment…  (Cmd/Ctrl+Enter to post)"
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
             e.preventDefault();
             submit();

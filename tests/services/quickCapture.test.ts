@@ -89,4 +89,23 @@ describe('applyQuickCapture', () => {
     // The internal parent→child edge is still created (indentation preserved).
     expect(edges()).toHaveLength(1);
   });
+
+  it('is a single history step, so one undo removes even a long capture', () => {
+    const anchor = seedEntity('Anchor', 'effect');
+    useDocumentStore.getState().createGroupFromSelection([anchor.id], { title: 'Cluster' });
+    const groupId = Object.keys(doc().groups)[0]!;
+    const before = doc();
+    const historyBefore = useDocumentStore.getState().past.length;
+    const lines = Array.from({ length: 70 }, (_, i) => `Line ${i}`).join('\n');
+
+    applyQuickCapture(parseQuickCapture(lines), anchor.id, groupId);
+
+    expect(useDocumentStore.getState().past).toHaveLength(historyBefore + 1);
+    expect(entities().map((e) => e.annotationNumber)).toEqual(
+      Array.from({ length: 71 }, (_, i) => i + 1)
+    );
+    expect(doc().nextAnnotationNumber).toBe(72);
+    useDocumentStore.getState().undo();
+    expect(doc()).toEqual(before);
+  });
 });

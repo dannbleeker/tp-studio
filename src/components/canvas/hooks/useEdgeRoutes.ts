@@ -110,6 +110,8 @@ export const junctorObstacleBoxes = (
       const sSize = nodeSizeFor(doc, sid, opts);
       if (sPos && sSize) causeXs.push(sPos.x + sSize.width / 2);
     }
+    // No cause on the canvas: the overlay draws no circle, so nothing to avoid.
+    if (causeXs.length === 0) continue;
     const cx = junctorCenterX(causeXs, tPos.x + tSize.width / 2);
     const cy = tPos.y + tSize.height + JUNCTOR_CENTER_OFFSET_Y;
     // The box is the BARE visible ellipse — the uniform NODE_OBSTACLE_MARGIN

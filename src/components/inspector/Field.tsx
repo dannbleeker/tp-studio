@@ -37,7 +37,7 @@ export function Field({
   if (as === 'group') {
     return (
       <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-        <legend className={EYEBROW}>{label}</legend>
+        <legend className={`w-full ${EYEBROW}`}>{label}</legend>
         {children}
       </fieldset>
     );

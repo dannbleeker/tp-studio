@@ -3,6 +3,7 @@ import { Syringe, Target, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { actionEligibility } from '@/domain/actionEligibility';
 import { EC_SLOT_GUIDING_QUESTIONS, EC_SLOT_LABEL, type ECSlot } from '@/domain/ecGuiding';
+import { isOfBuiltin } from '@/domain/entityPalettes';
 import { CUSTOM_CLASS_ICONS } from '@/domain/entityTypeIcons';
 import { paletteForDoc, resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
 import { INTERFERENCE_IMPACT_KEY } from '@/domain/interference';
@@ -102,17 +103,26 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
   // these two reads don't widen the component's re-render surface.
   const docEntities = useDocumentStore((s) => currentDoc(s).entities);
   const docEdges = useDocumentStore((s) => currentDoc(s).edges);
+  const isAction = entity !== undefined && isOfBuiltin(entity.type, 'action', customEntityClasses);
   const eligibility = useMemo(
     () =>
-      entity?.type === 'action'
+      isAction
         ? actionEligibility(
-            { entities: docEntities, edges: docEdges },
+            { entities: docEntities, edges: docEdges, customEntityClasses },
             derivedStates,
             entityId,
             speculationOverlay ?? undefined
           )
         : null,
-    [entity?.type, docEntities, docEdges, derivedStates, entityId, speculationOverlay]
+    [
+      isAction,
+      customEntityClasses,
+      docEntities,
+      docEdges,
+      derivedStates,
+      entityId,
+      speculationOverlay,
+    ]
   );
 
   // Memoize the palette derivation — `paletteForDoc` walks the doc's
@@ -141,6 +151,10 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
       entity.type === 'necessaryCondition')
       ? GOAL_TREE_DEFS[entity.type]
       : null;
+
+  // A custom class gets the sections of the built-in it behaves as, like the rules.
+  const behavesAs = (type: EntityType): boolean =>
+    isOfBuiltin(entity.type, type, customEntityClasses);
 
   return (
     <div className="flex flex-col gap-4">
@@ -376,7 +390,7 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
 
       {/* Phase 3 #3 — the "Injection Flower". Injection-only, read-only review
           surface (opens a dialog), so it stays enabled under Browse Lock. */}
-      {entity.type === 'injection' && (
+      {behavesAs('injection') && (
         <Field label="Injection flower" as="group">
           <Button variant="softNeutral" size="sm" onClick={() => openInjectionFlower(entity.id)}>
             <Syringe className="h-3.5 w-3.5" />
@@ -386,7 +400,7 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
       )}
 
       {/* Session 198 (D6) — alternative-means brainstorm on Wants + injections. */}
-      {(entity.type === 'want' || entity.type === 'injection') && (
+      {(behavesAs('want') || behavesAs('injection')) && (
         <AlternativeMeansSection
           entity={entity}
           locked={locked}
@@ -396,7 +410,7 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
 
       {/* Interference Diagram — the time/impact an interference steals (the
           Pareto input the ranking readout sorts by). Obstacle-only, ID-only. */}
-      {diagramType === 'id' && entity.type === 'obstacle' && (
+      {diagramType === 'id' && behavesAs('obstacle') && (
         <InterferenceMetricSection
           entity={entity}
           locked={locked}
@@ -409,7 +423,7 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
 
       {/* Session 198 (backlog F) — Six Success Criteria gate on an injection. Not
           on S&T, where an injection is a tactic card (its own facet discipline). */}
-      {entity.type === 'injection' && diagramType !== 'st' && (
+      {behavesAs('injection') && diagramType !== 'st' && (
         <SixCriteriaSection
           entity={entity}
           locked={locked}
@@ -554,7 +568,7 @@ export function EntityInspector({ entityId, warnings }: { entityId: string; warn
         onSetSpeculative={(next) => setSpeculativeState(entityId, next)}
       />
 
-      {diagramType === 'st' && entity.type === 'injection' && (
+      {diagramType === 'st' && behavesAs('injection') && (
         <StFacetsSection
           entity={entity}
           locked={locked}

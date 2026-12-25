@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/shallow';
 import { FORCE_RADIAL, LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -42,6 +43,15 @@ export type ToolbarActions = {
   redo: () => void;
 };
 
+// Guarded here, not in the slice, so both toolbar surfaces honour Browse Lock
+// the way Cmd+Z does. Module-level to stay referentially stable for useShallow.
+const guardedUndo = (): void => {
+  if (guardWriteOrToast()) useDocumentStore.getState().undo();
+};
+const guardedRedo = (): void => {
+  if (guardWriteOrToast()) useDocumentStore.getState().redo();
+};
+
 export const useToolbarActions = (): ToolbarActions =>
   useDocumentStore(
     useShallow((s) => ({
@@ -61,7 +71,7 @@ export const useToolbarActions = (): ToolbarActions =>
       toggleCommentsPanel: s.toggleCommentsPanel,
       toggleInspector: s.toggleInspector,
       setLayoutMode: s.setLayoutMode,
-      undo: s.undo,
-      redo: s.redo,
+      undo: guardedUndo,
+      redo: guardedRedo,
     }))
   );

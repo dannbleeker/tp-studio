@@ -144,7 +144,10 @@ export function LargeDialog({
             <X className="h-4 w-4" />
           </Button>
         </header>
-        {children}
+        {/* A body taller than the card scrolls here instead of spilling out of
+            it. Bodies with their own scrolling list still shrink that first. The 1-unit bleed
+            keeps focus rings at the edge from being clipped. */}
+        <div className="-m-1 flex min-h-0 flex-col gap-4 overflow-y-auto p-1">{children}</div>
       </div>
     </dialog>
   );

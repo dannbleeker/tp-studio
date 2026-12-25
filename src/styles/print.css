@@ -148,7 +148,7 @@
      dump a wall of ink. Entity types stay distinguishable via their text
      label (UDE / EFFECT / ROOT CAUSE / …) which always reads in print. */
   .print-ink-saver .react-flow__node-tp [style*="background-color"] {
-    background-color: transparent;
+    background-color: transparent !important;
     border-right: 1px solid #525252;
   }
   .print-ink-saver .react-flow__node-tpGroup > div,
@@ -162,7 +162,7 @@
 
   /* Ink-saving — colour-strip + thinner edges + softened blacks. */
   body.print-mode-inksaving .react-flow__node-tp [style*="background-color"] {
-    background-color: transparent;
+    background-color: transparent !important;
     border-right: 1px solid #737373;
   }
   body.print-mode-inksaving .react-flow__node-tpGroup > div,
@@ -170,8 +170,8 @@
     background-color: transparent;
   }
   body.print-mode-inksaving .react-flow__edge-path {
-    stroke: #525252;
-    stroke-width: 0.75;
+    stroke: #525252 !important;
+    stroke-width: 0.75 !important;
   }
   body.print-mode-inksaving {
     color: #404040;
@@ -183,7 +183,7 @@
     font-size: 14pt;
   }
   body.print-mode-workshop .react-flow__edge-path {
-    stroke-width: 2;
+    stroke-width: 2 !important;
   }
   body.print-mode-workshop .react-flow__node-tpGroup > div {
     border: 2px solid #404040;
@@ -241,6 +241,17 @@
     display: block;
   }
 
+  /* On-screen selection cues have no meaning on paper. */
+  .react-flow__node.selected {
+    filter: none;
+  }
+  .react-flow__node.selected > div {
+    box-shadow: none !important;
+  }
+  .react-flow__viewport:has(.react-flow__node.selected) .react-flow__node:not(.selected) {
+    opacity: 1;
+  }
+
   /* Session 79 / brief §10 — print selection only. Sets `visibility: hidden`
      on every node + edge that isn't part of the React Flow selection;
      the selected items stay visible. `visibility: hidden` (rather than
@@ -277,4 +288,26 @@
   [data-component="print-legend"] {
     display: none;
   }
+}
+
+/* "Save as PDF" modes. Not `@media print`: the PDF is a snapshot of the live
+   canvas, so these classes sit on the viewport only while it is captured.
+   `!important` because the stripe colour is an inline style. Edge strokes are
+   set in `pdfExport.ts`: `html-to-image` clones SVG subtrees without
+   stylesheet rules. */
+.pdf-mode-inksaving .react-flow__node-tp [style*="background-color"] {
+  background-color: transparent !important;
+  border-right: 1px solid #737373;
+}
+.pdf-mode-inksaving .react-flow__node-tpGroup > div,
+.pdf-mode-inksaving .react-flow__node-tpCollapsedGroup {
+  background-color: transparent !important;
+}
+.pdf-mode-workshop .react-flow__node-tp,
+.pdf-mode-workshop .react-flow__node-tp > div {
+  font-size: 14pt;
+  border-color: #404040;
+}
+.pdf-mode-workshop .react-flow__node-tpGroup > div {
+  border: 2px solid #404040 !important;
 }

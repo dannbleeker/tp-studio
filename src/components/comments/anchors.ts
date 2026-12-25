@@ -21,6 +21,10 @@ export function anchorFromSelection(selection: Selection): CommentAnchor {
 
 export type AnchorDescription = { text: string; missing: boolean };
 
+/** Anchor ids come from the document: `constructor` would find `Object`. */
+const own = <T>(records: Record<string, T>, id: string): T | undefined =>
+  Object.hasOwn(records, id) ? records[id] : undefined;
+
 /**
  * Human label for a comment's anchor. Entity → its title; assumption → its
  * text; edge → "Source → Target"; document → "Whole diagram". `missing` is true
@@ -37,18 +41,18 @@ export function describeAnchor(
   if (anchor.kind === 'document') return { text: 'Whole diagram', missing: false };
   if (anchor.kind === 'point') return { text: 'Pinned note', missing: false };
   if (anchor.kind === 'entity') {
-    const e = entities[anchor.entityId];
+    const e = own(entities, anchor.entityId);
     return e
       ? { text: e.title.trim() || 'Untitled', missing: false }
       : { text: 'Deleted entity', missing: true };
   }
   if (anchor.kind === 'assumption') {
-    const a = assumptions[anchor.assumptionId];
+    const a = own(assumptions, anchor.assumptionId);
     return a
       ? { text: a.text.trim() || 'Untitled assumption', missing: false }
       : { text: 'Deleted assumption', missing: true };
   }
-  const edge = edges[anchor.edgeId];
+  const edge = own(edges, anchor.edgeId);
   if (!edge) return { text: 'Deleted connection', missing: true };
   const from = entities[edge.sourceId]?.title.trim() || '?';
   const to = entities[edge.targetId]?.title.trim() || '?';

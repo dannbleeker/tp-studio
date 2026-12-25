@@ -485,6 +485,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 0,
       groupsRemoved: 0,
       groupsChanged: 0,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -500,6 +503,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 0,
       groupsRemoved: 0,
       groupsChanged: 0,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -515,6 +521,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 0,
       groupsRemoved: 0,
       groupsChanged: 0,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -530,6 +539,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 1,
       groupsRemoved: 0,
       groupsChanged: 0,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -545,6 +557,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 0,
       groupsRemoved: 1,
       groupsChanged: 0,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -560,6 +575,9 @@ describe('isEmptyDiff — individual field coverage', () => {
       groupsAdded: 0,
       groupsRemoved: 0,
       groupsChanged: 1,
+      assumptionsChanged: 0,
+      commentsChanged: 0,
+      documentChanged: 0,
     };
     expect(isEmptyDiff(d)).toBe(false);
   });
@@ -743,5 +761,60 @@ describe('entityStatusFromDiff / edgeStatusFromDiff', () => {
     expect(edgeStatusFromDiff(d, 'ed2')).toBe('removed');
     expect(edgeStatusFromDiff(d, 'ed1')).toBe('changed');
     expect(edgeStatusFromDiff(d, 'missing')).toBe('unchanged');
+  });
+});
+
+describe('computeRevisionDiff — all user content counts', () => {
+  const e1 = baseEntity('e1');
+  const base = docWith({ entities: { e1 } });
+  const withEntity = (patch: Partial<Entity>): TPDocument => ({
+    ...base,
+    entities: { e1: { ...e1, ...patch } },
+  });
+
+  it.each<[string, Partial<Entity>]>([
+    ['state', { state: 'true' }],
+    ['attributes', { attributes: { k: { kind: 'bool', value: false } } }],
+    ['spanOfControl', { spanOfControl: 'control' }],
+    ['unspecified', { unspecified: true }],
+    ['owner', { owner: 'Ada' }],
+    ['ecSlot', { ecSlot: 'a' }],
+  ])('counts an entity %s change', (_name, patch) => {
+    expect(computeRevisionDiff(base, withEntity(patch)).entitiesChanged).toBe(1);
+  });
+
+  it('ignores a bumped updatedAt and "unset" spellings', () => {
+    const next = withEntity({ updatedAt: 99, unspecified: false, description: '' });
+    expect(isEmptyDiff(computeRevisionDiff(base, next))).toBe(true);
+  });
+
+  it('counts andMode on an edge', () => {
+    const edge = { ...baseEdge('ed', 'e1', 'e1'), andGroupId: 'g' };
+    const a = docWith({ edges: { ed: edge } });
+    const b = { ...a, edges: { ed: { ...edge, andMode: 'additional' as const } } };
+    expect(computeRevisionDiff(a, b).edgesChanged).toBe(1);
+  });
+
+  it('counts the title, assumptions and comments', () => {
+    const next: TPDocument = {
+      ...base,
+      title: 'Renamed',
+      assumptions: {
+        a: { id: 'a', edgeId: 'x', text: 't', status: 'valid', createdAt: 0, updatedAt: 0 },
+      },
+      comments: {
+        c: {
+          id: 'c',
+          anchor: { kind: 'document' },
+          body: 'b',
+          author: 'me',
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      },
+    };
+    expect(summarizeRevisionDiff(computeRevisionDiff(base, next))).toBe(
+      '1 assumption changed, 1 comment changed, document details changed'
+    );
   });
 });

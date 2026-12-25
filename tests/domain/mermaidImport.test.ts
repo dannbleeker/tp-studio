@@ -177,3 +177,16 @@ describe('importFromMermaid — round-trip via our exporter', () => {
     expect(Object.values(restored.edges).filter((e) => e.andGroupId).length).toBe(2);
   });
 });
+
+describe('importFromMermaid — legacy encodings and lone AND', () => {
+  it('decodes the older &#91; form and a raw pipe inside a quoted edge label', () => {
+    const doc = importFromMermaid('graph BT\n  a["x &#91;y&#93;"]\n  a -->|"p|q"| b\n');
+    expect(Object.values(doc.entities).map((e) => e.title)).toContain('x [y]');
+    expect(Object.values(doc.edges).map((e) => e.label)).toEqual(['p|q']);
+  });
+
+  it('does not create a one-member AND group', () => {
+    const [edge] = Object.values(importFromMermaid('graph BT\n  a ==> b\n').edges);
+    expect(edge?.andGroupId).toBeUndefined();
+  });
+});

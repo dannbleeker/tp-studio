@@ -16,7 +16,7 @@ import { makeWarning, type UntieredWarning } from './shared';
  * phrasings are). It's a soft, resolvable hint, so the occasional miss is fine.
  */
 const ABSENCE_PATTERN =
-  /\b(lack of|lacks|lacking|absence of|not enough|insufficient|inadequate|haven'?t|hasn'?t|don'?t have|doesn'?t have)\b/i;
+  /\b(lack of|lacks|lacking|absence of|not enough|insufficient|inadequate|haven['’]?t|hasn['’]?t|don['’]?t have|doesn['’]?t have)\b/i;
 /** A leading "No …" ("No documented process") is a strong absence signal;
  *  the word boundary keeps "Nobody"/"Nothing" from matching. */
 const LEADING_NO = /^\s*no\b/i;

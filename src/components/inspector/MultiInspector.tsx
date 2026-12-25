@@ -70,7 +70,7 @@ export function MultiInspector(
 }
 
 function EntitiesMulti({ ids, locked }: { ids: string[]; locked: boolean }) {
-  const updateEntity = useDocumentStore((s) => s.updateEntity);
+  const updateEntities = useDocumentStore((s) => s.updateEntities);
   const swapEntities = useDocumentStore((s) => s.swapEntities);
 
   // Session 135 / infra-debt — narrowed subscription. The component
@@ -130,9 +130,11 @@ function EntitiesMulti({ ids, locked }: { ids: string[]; locked: boolean }) {
                 disabled={locked}
                 onClick={() => {
                   if (!guardWriteOrToast()) return;
-                  for (const e of present) {
-                    if (e.type !== type) updateEntity(e.id, { type: type as EntityType });
-                  }
+                  updateEntities(
+                    present
+                      .filter((e) => e.type !== type)
+                      .map((e) => ({ id: e.id, patch: { type: type as EntityType } }))
+                  );
                 }}
                 className={clsx(
                   'flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-60',
@@ -174,9 +176,11 @@ function EntitiesMulti({ ids, locked }: { ids: string[]; locked: boolean }) {
                   // `'md'` is the implicit default — store it as `undefined`
                   // so the persisted shape matches a freshly-created entity.
                   const next: EntityTitleSize | undefined = size === 'md' ? undefined : size;
-                  for (const e of present) {
-                    if ((e.titleSize ?? 'md') !== size) updateEntity(e.id, { titleSize: next });
-                  }
+                  updateEntities(
+                    present
+                      .filter((e) => (e.titleSize ?? 'md') !== size)
+                      .map((e) => ({ id: e.id, patch: { titleSize: next } }))
+                  );
                 }}
                 className={clsx(
                   'rounded-md border px-2 py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-60',
@@ -190,7 +194,7 @@ function EntitiesMulti({ ids, locked }: { ids: string[]; locked: boolean }) {
         </div>
       </Field>
 
-      <RenumberControl present={present} locked={locked} updateEntity={updateEntity} />
+      <RenumberControl present={present} locked={locked} updateEntities={updateEntities} />
 
       {present.length === 2 && (
         <Button
@@ -234,11 +238,11 @@ function EntitiesMulti({ ids, locked }: { ids: string[]; locked: boolean }) {
 function RenumberControl({
   present,
   locked,
-  updateEntity,
+  updateEntities,
 }: {
   present: { id: string; ordering: number | undefined }[];
   locked: boolean;
-  updateEntity: (id: string, patch: { ordering?: number }) => void;
+  updateEntities: (entries: { id: string; patch: { ordering?: number } }[]) => void;
 }) {
   const [startAt, setStartAt] = useState(1);
   if (present.length < 2) return null;
@@ -262,9 +266,9 @@ function RenumberControl({
           disabled={locked}
           onClick={() => {
             if (!guardWriteOrToast()) return;
-            present.forEach((e, idx) => {
-              updateEntity(e.id, { ordering: startAt + idx });
-            });
+            updateEntities(
+              present.map((e, idx) => ({ id: e.id, patch: { ordering: startAt + idx } }))
+            );
           }}
         >
           <ListOrdered className="h-3.5 w-3.5" />

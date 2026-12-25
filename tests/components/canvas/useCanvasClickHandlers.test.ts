@@ -24,7 +24,11 @@ describe('useCanvasClickHandlers — onNodeClick', () => {
     const a = seedEntity('A');
     const b = seedEntity('B');
     s().selectEntity(a.id);
-    handlers().onNodeClick(evt(true), nodeArg(b.id));
+    const h = handlers();
+    // The real order: capture phase, React Flow's own select, then the handler.
+    h.rememberSelection();
+    s().selectEntity(b.id);
+    h.onNodeClick(evt(true), nodeArg(b.id));
     expect(
       Object.values(s().doc.edges).some((e) => e.sourceId === a.id && e.targetId === b.id)
     ).toBe(true);
@@ -37,6 +41,17 @@ describe('useCanvasClickHandlers — onNodeClick', () => {
     const before = edgeCount();
     handlers().onNodeClick(evt(false), nodeArg(b.id));
     expect(edgeCount()).toBe(before);
+  });
+
+  it('narrows a multi-selection to the clicked card, unless a modifier is held', () => {
+    const [a, b] = [seedEntity('A'), seedEntity('B')];
+    const h = handlers();
+    s().selectEntities([a.id, b.id]);
+    h.rememberSelection();
+    h.onNodeClick({ shiftKey: true } as unknown as ReactMouseEvent, nodeArg(b.id));
+    expect(s().selection).toMatchObject({ ids: [a.id, b.id] });
+    h.onNodeClick(evt(), nodeArg(b.id));
+    expect(s().selection).toMatchObject({ kind: 'entities', ids: [b.id] });
   });
 
   it('does nothing when nothing is selected', () => {

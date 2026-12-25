@@ -198,6 +198,14 @@ export const paletteForDoc = (doc: {
   return [...builtins, ...custom];
 };
 
+/** A document's own class for a type id. Own keys only: type ids come from
+ *  imported files, and `constructor` would otherwise find `Object`'s. */
+export const customClassOf = (
+  classes: Record<string, CustomEntityClass> | undefined,
+  typeId: string
+): CustomEntityClass | undefined =>
+  classes && Object.hasOwn(classes, typeId) ? classes[typeId] : undefined;
+
 /**
  * Type-classification predicate: does `entityTypeId` denote the given
  * built-in type, either directly or via a custom class whose `supersetOf`
@@ -213,8 +221,7 @@ export const isOfBuiltin = (
   customClasses?: Record<string, CustomEntityClass>
 ): boolean => {
   if (entityTypeId === builtin) return true;
-  const custom = customClasses?.[entityTypeId];
-  return custom?.supersetOf === builtin;
+  return customClassOf(customClasses, entityTypeId)?.supersetOf === builtin;
 };
 
 /**

@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/shallow';
 import { Button } from '@/components/ui/Button';
 import { entityMeta } from '@/domain/entityTypeMeta';
 import { findMatches } from '@/domain/search';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useDelayedFocus } from '@/hooks/useDelayedFocus';
 import { jumpToEntity } from '@/services/jumpToEntity';
 import { useDocumentStore } from '@/store';
@@ -129,6 +130,7 @@ export function SearchPanel() {
           placeholder="Find in document…"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               advance(e.shiftKey ? -1 : 1);

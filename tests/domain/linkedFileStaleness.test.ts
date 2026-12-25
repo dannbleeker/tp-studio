@@ -9,12 +9,13 @@ describe('isDirtySinceSave', () => {
 
   it('is clean when the doc has not changed since the last save', () => {
     expect(isDirtySinceSave(100, 100)).toBe(false);
-    expect(isDirtySinceSave(50, 100)).toBe(false);
+  });
+
+  it('is dirty when undo or a snapshot brought back an older version', () => {
+    expect(isDirtySinceSave(50, 100)).toBe(true);
   });
 
   it('treats a missing savedAt (pre-upgrade link) as never-saved', () => {
     expect(isDirtySinceSave(1, undefined)).toBe(true);
-    // updatedAt 0 vs savedAt 0 → not strictly greater → clean.
-    expect(isDirtySinceSave(0, undefined)).toBe(false);
   });
 });

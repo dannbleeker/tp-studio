@@ -11,8 +11,10 @@ import {
   type ECWizardMode,
   type WizardOrder,
 } from '@/domain/ecGuiding';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import type { Entity } from '@/domain/types';
+import { isImeComposing } from '@/hooks/keyboardUtils';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { log } from '@/services/logger';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
@@ -240,6 +242,7 @@ export function CreationWizardPanel() {
       }
       return;
     }
+    if (!guardWriteOrToast()) return;
     if (kind === 'ec') {
       // EC slot map. The 5 entities are already pre-seeded with
       // `ecSlot` bindings — find the matching one and update its
@@ -268,11 +271,11 @@ export function CreationWizardPanel() {
     } else {
       // Goal Tree — step 0 creates the apex `goal`; steps 1-3 each
       // create a CSF connected to the goal (necessity edge); step 4
-      // creates one NC connected to the first CSF. `entitiesOfType`
+      // creates one NC connected to the first CSF. `entitiesOfBuiltin`
       // reads through the per-doc by-type index (cheap) instead of
       // filtering the full entities map on each lookup.
       const existing = (type: Entity['type']) =>
-        entitiesOfType(currentDoc(useDocumentStore.getState()), type);
+        entitiesOfBuiltin(currentDoc(useDocumentStore.getState()), type);
       if (step === 0) {
         addEntity({ type: 'goal', title: text });
       } else if (step >= 1 && step <= 3) {
@@ -417,6 +420,7 @@ export function CreationWizardPanel() {
               value={mode}
               onChange={(e) => {
                 const next = e.target.value as ECWizardMode;
+                if (!guardWriteOrToast()) return;
                 setMode(next);
                 setCloudType(next === 'generic' ? undefined : next);
               }}
@@ -528,6 +532,7 @@ export function CreationWizardPanel() {
           placeholder={def.placeholder}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               commit();
@@ -613,7 +618,10 @@ export function CreationWizardPanel() {
               value={description ?? ''}
               rows={3}
               placeholder="Who / what / when / where? What did I want to do? Why? What did I feel forced to do? Why?"
-              onChange={(e) => setDocumentMeta({ description: e.target.value })}
+              onChange={(e) => {
+                if (!guardWriteOrToast()) return;
+                setDocumentMeta({ description: e.target.value });
+              }}
               className="w-full resize-none rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-neutral-900 text-xs outline-hidden focus:border-accent-400 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100"
             />
             <p className="mt-1 text-[10px] text-neutral-500 italic dark:text-neutral-400">
@@ -630,7 +638,12 @@ export function CreationWizardPanel() {
           onChange={(e) => handleDontShowAgain(e.target.checked)}
           className="h-3 w-3"
         />
-        Don't show this on new {kind === 'goalTree' ? 'Goal Trees' : 'Evaporating Clouds'}
+        Don't show this on new{' '}
+        {kind === 'goalTree'
+          ? 'Goal Trees'
+          : kind === 'crt'
+            ? 'Current Reality Trees'
+            : 'Evaporating Clouds'}
       </label>
     </section>
   );

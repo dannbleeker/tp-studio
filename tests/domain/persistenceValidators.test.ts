@@ -3,6 +3,7 @@ import {
   validateEntity,
   validateLayoutConfig,
   validateMethodChecklist,
+  validateRecord,
   validateSystemScope,
 } from '@/domain/persistenceValidators';
 
@@ -135,5 +136,21 @@ describe('validateEntity — finite-number guards (M-Sec2)', () => {
     expect(() =>
       validateEntity({ ...base, position: { x: Number.POSITIVE_INFINITY, y: 0 } }, 'e')
     ).toThrow(/position/);
+  });
+});
+
+describe('validateRecord — key / id mismatch', () => {
+  it('normalises the record id to its map key', () => {
+    const raw = {
+      k: {
+        id: 'other',
+        type: 'effect',
+        title: 't',
+        annotationNumber: 1,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    };
+    expect(validateRecord(raw, validateEntity, 'entities').k?.id).toBe('k');
   });
 });

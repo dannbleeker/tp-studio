@@ -555,10 +555,10 @@ describe('JunctorOverlay — hover highlight', () => {
 // ===========================================================================
 
 describe('computeJunctors — source node missing from nodeLookup', () => {
-  it('skips a sourceId that is not in the lookup and falls back to target X for cx', () => {
+  it('draws no circle when the only source is not on the canvas', () => {
     // Group has a source ['s-missing'] but only the target is in the lookup.
     // Line 195: `if (!sn) continue` — the source node is absent.
-    // Result: sourceXs stays empty → junctorCenterX returns targetX (fallback).
+    // Result: sourceXs stays empty, so there are no arrows to join.
     type G = {
       id: string;
       kind: 'AND';
@@ -586,9 +586,7 @@ describe('computeJunctors — source node missing from nodeLookup', () => {
       // s-missing is intentionally absent.
     ]);
     const out = computeJunctors([grp], (id) => lookup.get(id));
-    // Falls back to target X: 100 + 220/2 = 210.
-    expect(out).toHaveLength(1);
-    expect(out[0]?.cx).toBe(210);
+    expect(out).toEqual([]);
   });
 
   it('covers the source measured?.width nullish branch when source node has no measured', () => {

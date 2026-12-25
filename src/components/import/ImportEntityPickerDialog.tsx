@@ -25,7 +25,11 @@ export function ImportEntityPickerDialog() {
   const { sourceDoc } = state;
 
   const handlePick = (sourceEntity: Entity): void => {
-    const minted = addImportedEntity({ sourceDocId: sourceDoc.id, sourceEntity });
+    const minted = addImportedEntity({
+      sourceDocId: sourceDoc.id,
+      sourceEntity,
+      sourceClasses: sourceDoc.customEntityClasses,
+    });
     if (!minted) {
       showToast('error', 'Could not import the selected entity.');
       return;

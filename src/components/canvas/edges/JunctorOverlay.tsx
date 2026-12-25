@@ -233,6 +233,8 @@ export const computeJunctors = (
       if (!sn) continue;
       sourceXs.push(sn.internals.positionAbsolute.x + (sn.measured?.width ?? NODE_WIDTH) / 2);
     }
+    // Every cause is off the canvas (collapsed or hidden): no arrows to join.
+    if (sourceXs.length === 0) continue;
     const cx = junctorCenterX(sourceXs, tX);
     out.push({
       id: g.id,

@@ -1,15 +1,15 @@
 import {
   Background,
   BackgroundVariant,
+  type EdgeChange,
   MiniMap,
   type Node,
-  type OnSelectionChangeParams,
+  type NodeChange,
   ReactFlow,
 } from '@xyflow/react';
 import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/shallow';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
-import { defaultEntityType } from '@/domain/entityTypeMeta';
 import {
   ACCENT,
   type EdgePaletteId,
@@ -23,13 +23,16 @@ import { guardWriteOrToast } from '@/services/browseLock';
 import { setCanvasInstance } from '@/services/canvasRef';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
+import { addEntityAtPoint } from './addEntityAtPoint';
 import { AssumptionAnchorOverlay } from './edges/AssumptionAnchorOverlay';
+import type { AnyTPNode, TPEdge as TPEdgeType } from './edges/flow-types';
 import { JunctorOverlay } from './edges/JunctorOverlay';
 import { TPEdge } from './edges/TPEdge';
 import { useArrowKeyNodeNav } from './hooks/useArrowKeyNodeNav';
 import { useCanvasClickHandlers } from './hooks/useCanvasClickHandlers';
 import { useCanvasContextMenuHandlers } from './hooks/useCanvasContextMenuHandlers';
 import { useCanvasDragHandlers } from './hooks/useCanvasDragHandlers';
+import { useCanvasSelection } from './hooks/useCanvasSelection';
 import { useCloudEvaporation } from './hooks/useCloudEvaporation';
 import { useGraphMutations } from './hooks/useGraphMutations';
 import { useGraphView } from './hooks/useGraphView';
@@ -90,7 +93,7 @@ const makeMiniMapNodeColor =
   (n: Node): string => {
     if (n.type === 'tpGroup' || n.type === 'tpCollapsedGroup') return '#a5b4fc';
     const type = (n.data as { entity?: { type?: string } } | undefined)?.entity?.type;
-    if (type && type in ENTITY_STRIPE_COLOR)
+    if (type && Object.hasOwn(ENTITY_STRIPE_COLOR, type))
       return NODE_STRIPE_PALETTES[palette][type as EntityType];
     return '#737373';
   };
@@ -102,21 +105,16 @@ function CanvasInner() {
   // per doc mutation by design, and the cost is absorbed downstream (the hoisted
   // props below + the memoised projection + React Flow's node memo). Accepted.
   const doc = useDocumentStore((s) => currentDoc(s));
-  // Action-only bundle: every field below is a store-action ref (stable
-  // across renders), so this selector never re-emits and the component
-  // doesn't re-render on store changes that aren't `doc`. Keep state
-  // reads separate (above and below) so the contract stays explicit.
-  const { selectEntities, selectEdges, addEntity, closeHistoryPanel } = useDocumentStore(
-    useShallow((s) => ({
-      selectEntities: s.selectEntities,
-      selectEdges: s.selectEdges,
-      addEntity: s.addEntity,
-      closeHistoryPanel: s.closeHistoryPanel,
-    }))
-  );
-
   const { nodes: rawNodes, edges: rawEdges } = useGraphView(doc);
-  const { nodes, edges } = useSearchDimming(doc, rawNodes, rawEdges);
+  const dimmed = useSearchDimming(doc, rawNodes, rawEdges);
+  const {
+    nodes,
+    edges,
+    onNodeSelectChanges,
+    onEdgeSelectChanges,
+    onSelectionStart,
+    onSelectionEnd,
+  } = useCanvasSelection(dimmed.nodes, dimmed.edges);
   // Session 193 — minimap thumbnails honour the active colour palette. Memoized
   // on the (rarely-changing) palette so the function ref stays stable.
   const edgePalette = useDocumentStore((s) => s.edgePalette);
@@ -126,12 +124,27 @@ function CanvasInner() {
     onConnectStart,
     onConnectEnd,
     onReconnect,
-    onNodesChange,
-    onEdgesChange,
+    onNodesChange: onNodeMutations,
+    onEdgesChange: onEdgeMutations,
     onEdgeMouseEnter,
     onEdgeMouseLeave,
   } = useGraphMutations();
-  const { onNodeClick, onEdgeClick, onEdgeDoubleClick, onPaneClick } = useCanvasClickHandlers();
+  const onNodesChange = useCallback(
+    (changes: NodeChange<AnyTPNode>[]) => {
+      onNodeSelectChanges(changes);
+      onNodeMutations(changes);
+    },
+    [onNodeSelectChanges, onNodeMutations]
+  );
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange<TPEdgeType>[]) => {
+      onEdgeSelectChanges(changes);
+      onEdgeMutations(changes);
+    },
+    [onEdgeSelectChanges, onEdgeMutations]
+  );
+  const { rememberSelection, onNodeClick, onEdgeClick, onEdgeDoubleClick, onPaneClick } =
+    useCanvasClickHandlers();
   const { onNodeDrag, onNodeDragStop } = useCanvasDragHandlers(doc, nodes);
   const { onNodeContextMenu, onEdgeContextMenu, onPaneContextMenu } =
     useCanvasContextMenuHandlers();
@@ -176,32 +189,6 @@ function CanvasInner() {
     }))
   );
 
-  // Mirror React Flow's selection (marquee-drag, ctrl/cmd-click, shift-click)
-  // into the store. Edges win when both sets are non-empty (the inspector's
-  // single-kind contract); a new non-empty selection also closes the H1
-  // history panel so the inspector can take over.
-  //
-  // **Do NOT re-add an `else { clearSelection() }` here.** Session 136: React
-  // Flow fires `onSelectionChange` with empty sets mid-edit (while re-keying
-  // nodes on a new doc reference), which would clear the store selection on
-  // any edit. Regression coverage: `tests/store/inspectorStaysOpenOnEdit.test.ts`.
-  // The empty-deselect gesture belongs on `onPaneClick`, not here.
-  //
-  // `useCallback` keeps React Flow from re-subscribing its selection-change
-  // effect on every CanvasInner render (which fires on every doc mutation).
-  const handleSelectionChange = useCallback(
-    ({ nodes: selNodes, edges: selEdges }: OnSelectionChangeParams) => {
-      if (selEdges.length > 0) {
-        selectEdges(selEdges.map((e) => e.id));
-        closeHistoryPanel();
-      } else if (selNodes.length > 0) {
-        selectEntities(selNodes.map((n) => n.id));
-        closeHistoryPanel();
-      }
-    },
-    [selectEdges, selectEntities, closeHistoryPanel]
-  );
-
   // React Flow canvas wrapper: the double-click is a workspace gesture ("create
   // entity on empty canvas"). The canvas itself isn't a button or other interactive
   // widget; React Flow owns all keyboard navigation for entities/edges below this
@@ -212,19 +199,29 @@ function CanvasInner() {
     <div
       className="h-full w-full"
       onDoubleClick={(e) => {
-        const target = e.target as HTMLElement;
-        if (target.closest('.react-flow__node') || target.closest('.react-flow__edge')) {
-          return;
-        }
+        // Only the bare pane. The nav buttons, minimap, banners, wizard and edge
+        // chips all sit inside this wrapper, and double-clicking one of those is
+        // not a request for an entity.
+        if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return;
         if (!guardWriteOrToast()) return;
-        addEntity({ type: defaultEntityType(doc.diagramType), startEditing: true });
+        addEntityAtPoint({ x: e.clientX, y: e.clientY });
+      }}
+      onPointerDownCapture={(e) => {
+        // React Flow swallows the mousedown that would drop a text highlight
+        // elsewhere on the page, and a leftover one makes Ctrl+C / X copy that
+        // text instead of the card just clicked.
+        const el = e.target as Element;
+        if (el.closest('input, textarea')) return;
+        if (el.closest('.react-flow__node, .react-flow__edge')) {
+          window.getSelection()?.removeAllRanges();
+        }
       }}
       onPointerDown={longPress.onPointerDown}
       onPointerMove={longPress.onPointerMove}
       onPointerUp={longPress.onPointerUp}
       onPointerCancel={longPress.onPointerCancel}
       onContextMenuCapture={longPress.onContextMenuCapture}
-      onClickCapture={longPress.onClickCapture}
+      onClickCapture={rememberSelection}
     >
       <ReactFlow
         nodes={nodes}
@@ -270,7 +267,14 @@ function CanvasInner() {
         onEdgeClick={onEdgeClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
         onPaneClick={onPaneClick}
-        onSelectionChange={handleSelectionChange}
+        onSelectionStart={onSelectionStart}
+        onSelectionEnd={onSelectionEnd}
+        // `useSelectionShortcuts` owns Delete / Backspace, with its confirm for
+        // connected entities. React Flow's own Backspace would delete without it.
+        deleteKeyCode={null}
+        // The emitted z-indexes are deliberate; raising a selected group frame
+        // would put it on top of its own members.
+        elevateNodesOnSelect={false}
         onNodeContextMenu={onNodeContextMenu}
         onEdgeContextMenu={onEdgeContextMenu}
         onPaneContextMenu={onPaneContextMenu}

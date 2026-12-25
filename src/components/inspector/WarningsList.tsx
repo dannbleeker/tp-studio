@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Wand2 } from 'lucide-react';
 import type { ClrTier, Warning } from '@/domain/types';
 import { useClrText } from '@/i18n/useClrText';
 import { useT } from '@/i18n/useT';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { runWarningAction } from '@/services/warningActions';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
@@ -40,7 +41,7 @@ export function WarningsList({ warnings }: { warnings: Warning[] }) {
   const showToast = useDocumentStore((s) => s.showToast);
 
   const runAction = (w: Warning): void => {
-    if (!w.action) return;
+    if (!w.action || !guardWriteOrToast()) return;
     const state = useDocumentStore.getState();
     const ok = runWarningAction(state, currentDoc(state), w);
     if (ok) {
@@ -134,7 +135,11 @@ export function WarningsList({ warnings }: { warnings: Warning[] }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => (w.resolved ? unresolveWarning(w.id) : resolveWarning(w.id))}
+                    onClick={() => {
+                      if (!guardWriteOrToast()) return;
+                      if (w.resolved) unresolveWarning(w.id);
+                      else resolveWarning(w.id);
+                    }}
                     aria-label={
                       w.resolved
                         ? `Reopen warning: ${clr.message(w)}`

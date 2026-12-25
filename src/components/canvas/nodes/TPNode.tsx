@@ -19,10 +19,11 @@ import clsx from 'clsx';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/shallow';
 import { NODE_MIN_HEIGHT, NODE_WIDTH, ST_NODE_HEIGHT, ZOOM_UP_THRESHOLD } from '@/domain/constants';
-import { CUSTOM_CLASS_ICONS, type CustomClassIconName } from '@/domain/entityTypeIcons';
+import { customClassIcon } from '@/domain/entityTypeIcons';
 import { resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
 import { isStNodeFormat, ST_FACET_KEYS } from '@/domain/graph';
 import { HANDLE_ORIENTATION } from '@/domain/layoutStrategy';
+import { isImeComposing } from '@/hooks/keyboardUtils';
 import { useZoomLevel } from '@/hooks/useZoomLevel';
 // Session 135 — sibling-file extractions of the StFacetRow sub-component
 // and the corner-badge JSX. Pulled out of TPNode.tsx to keep this file
@@ -41,7 +42,6 @@ import {
   CommentCountBadge,
   EligibilityBadge,
   LocusPill,
-  PinBadge,
   ReachForwardBadge,
   ReachReverseBadge,
   StateBadge,
@@ -141,8 +141,7 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
   const meta = resolveEntityTypeMeta(entity.type, customEntityClasses, edgePalette);
   // Session 179 (Theme D2) — optional per-entity icon override layered on the
   // class/type default; an unknown name falls back to the resolved meta icon.
-  const EntityIcon =
-    (entity.icon ? CUSTOM_CLASS_ICONS[entity.icon as CustomClassIconName] : undefined) ?? meta.icon;
+  const EntityIcon = customClassIcon(entity.icon) ?? meta.icon;
   // FL-ET7: Notes sit outside the causal graph. We hide the React Flow
   // handles so the user can't drag a connection into / out of a note,
   // and we tint the body yellow so the card reads as a sticky annotation
@@ -344,7 +343,7 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
         style={{ backgroundColor: meta.stripeColor }}
         aria-hidden
       />
-      <div className="flex flex-1 flex-col gap-1 px-3 py-2.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2.5">
         {/* Session 87 (V4) — see comment on the zoom-up card variant
             above; same legibility bump for the main card label. */}
         <span className="flex items-center gap-1 font-medium text-[11px] text-neutral-500 uppercase tracking-[0.06em] dark:text-neutral-400">
@@ -388,6 +387,10 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
               endEditing();
             }}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) {
+                e.stopPropagation();
+                return;
+              }
               if (e.key === 'Enter' && e.altKey) {
                 // FL-AN1: Alt+Enter inserts a newline at the caret. Default
                 // textarea behavior would do this for plain Enter, but we
@@ -413,7 +416,9 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
         ) : (
           <span
             className={clsx(
-              'whitespace-pre-line text-neutral-900 leading-snug dark:text-neutral-100',
+              // `wrap-break-word`: a pasted link is one long word, and the height
+              // estimate already counts it as broken across lines.
+              'wrap-break-word whitespace-pre-line text-neutral-900 leading-snug dark:text-neutral-100',
               // Session 181 — grow-to-fit lets the title use up to 6 lines (the
               // card grows with it); off keeps the 2-line clamp. Both clamps are
               // static literals so Tailwind emits them.
@@ -498,19 +503,8 @@ function TPNodeImpl({ data, selected }: NodeProps<TPNodeType>) {
       {eligibility && <EligibilityBadge status={eligibility} />}
       {showAnnotationNumbers && <AnnotationBadge annotationNumber={entity.annotationNumber} />}
       {typeof entity.ordering === 'number' && <StepBadge ordering={entity.ordering} />}
-      {/* Session 193 — the reverse-reach pill shares the bottom-right corner with
-          the pin; lift the pin when both show. The Step badge shares the top-left
-          corner with the comment badge; drop the comment badge when both show. */}
-      {entity.position && (
-        <PinBadge
-          diagramType={diagramType}
-          stacked={
-            showReverseReachBadges &&
-            typeof rootCauseReachCount === 'number' &&
-            rootCauseReachCount > 0
-          }
-        />
-      )}
+      {/* Session 193 — the Step badge shares the top-left corner with the comment
+          badge; drop the comment badge when both show. */}
       {showReachBadges && typeof udeReachCount === 'number' && udeReachCount > 0 && (
         <ReachForwardBadge count={udeReachCount} />
       )}

@@ -13,8 +13,10 @@
  *
  * Exported for direct test coverage of the edge cases.
  */
-export const slug = (s: string): string =>
-  s
+export const slug = (s: string): string => {
+  const hyphenated = s
+    // Composed form, so "Å" typed as A + ring doesn't split the word.
+    .normalize('NFC')
     .trim()
     .toLowerCase()
     // Unicode letters and digits, not `[a-z0-9]`. The ASCII-only class stripped
@@ -22,9 +24,12 @@ export const slug = (s: string): string =>
     // document downloaded as `untitled.<ext>` and they all collided in the
     // downloads folder. The characters excluded here are the ones a filesystem
     // or a shell would object to, which is what the sanitising is for.
-    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'untitled';
+    // Marks are part of the word in Devanagari, Thai and the like.
+    .replace(/[^\p{Letter}\p{Number}\p{Mark}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  // Cut by code point: `.slice` on the string can strand half a surrogate pair.
+  return Array.from(hyphenated).slice(0, 60).join('') || 'untitled';
+};
 
 /**
  * Trigger a browser download from a `Blob`. Creates an off-screen `<a>`
@@ -83,7 +88,10 @@ export const csvCell = (raw: string | number | undefined | null): string => {
   if (s.length === 0) return '';
   // Neutralise the formula lead BEFORE quoting, so the guard character ends up
   // inside the quoted cell rather than outside it.
-  const safe = CSV_FORMULA_LEAD.test(s) ? `${CSV_FORMULA_GUARD}${s}` : s;
+  // Text that already reads like a guarded cell (`'=x`) is guarded too, or the
+  // importer would take the user's own quote for ours.
+  const unquoted = s.startsWith(CSV_FORMULA_GUARD) ? s.replace(/^'+/, '') : s;
+  const safe = CSV_FORMULA_LEAD.test(unquoted) ? `${CSV_FORMULA_GUARD}${s}` : s;
   if (/[",\n\r]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
   return safe;
 };
@@ -97,3 +105,11 @@ export const csvCell = (raw: string | number | undefined | null): string => {
  */
 export const csvRow = (cells: (string | number | undefined | null)[]): string =>
   cells.map(csvCell).join(',');
+
+/** The bytes behind a PNG data URL. Not `fetch(dataUrl)`: the page's CSP
+ *  (`connect-src 'self'`) refuses it. */
+export const pngBlob = (dataUrl: string): Blob =>
+  new Blob(
+    [Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0))],
+    { type: 'image/png' }
+  );

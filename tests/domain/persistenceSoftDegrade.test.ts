@@ -58,6 +58,13 @@ describe('importFromJSON — cosmetic fields soft-degrade instead of failing the
     expect(importFromJSON(JSON.stringify(json)).nextAnnotationNumber).toBe(6);
   });
 
+  it('moves a nextAnnotationNumber that lags behind the cards past them', () => {
+    const json = baseJson();
+    // The one entity has annotationNumber 5, so the counter recomputes to 6.
+    json.nextAnnotationNumber = 1;
+    expect(importFromJSON(JSON.stringify(json)).nextAnnotationNumber).toBe(6);
+  });
+
   it('drops edges whose endpoints no longer resolve to an entity', () => {
     resetIds();
     const a = makeEntity({ title: 'A' });

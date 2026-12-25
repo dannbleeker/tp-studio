@@ -1,14 +1,13 @@
 import clsx from 'clsx';
-import { MessageSquare, Pin } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { memo } from 'react';
 import type { EligibilityStatus } from '@/domain/actionEligibility';
-import { LAYOUT_STRATEGY } from '@/domain/layoutStrategy';
-import type { DiagramType, Entity, EntityState, SpanOfControl } from '@/domain/types';
+import type { Entity, EntityState, SpanOfControl } from '@/domain/types';
 import { guardWriteOrToast } from '@/services/browseLock';
 
 /**
  * Session 135 — extracted from `TPNode.tsx`. The corner badges
- * (annotation number, step number, pin, reach forward / reverse,
+ * (annotation number, step number, reach forward / reverse,
  * collapsed-descendants expand button) plus the inline Locus pill
  * are self-contained: each takes a small set of props and returns
  * either a JSX element or `null`. Pulling them out shrinks TPNode
@@ -112,38 +111,6 @@ export const StepBadge = memo(function StepBadge({ ordering }: { ordering: numbe
       aria-label={`Step ${ordering}`}
     >
       Step {ordering}
-    </span>
-  );
-});
-
-/**
- * Pin indicator — bottom-right corner. Surfaces only on auto-layout
- * diagrams when this entity carries a stored `entity.position`
- * (set by drag). Manual-layout diagrams (EC) suppress because every
- * entity is pinned by definition there.
- */
-export const PinBadge = memo(function PinBadge({
-  diagramType,
-  stacked,
-}: {
-  diagramType: DiagramType;
-  // Session 193 — the bottom-right corner also hosts the reverse-reach pill.
-  // When both are present, lift the pin above the pill (fixed-height offset, so
-  // it's robust to the pill's variable width) instead of overlapping it.
-  stacked?: boolean;
-}) {
-  if (LAYOUT_STRATEGY[diagramType] === 'manual') return null;
-  return (
-    <span
-      className={clsx(
-        'pointer-events-none absolute -right-1.5 rounded-full border border-violet-300 bg-violet-50 p-0.5 text-violet-700 shadow-xs dark:border-violet-700 dark:bg-violet-950 dark:text-violet-200',
-        stacked ? 'bottom-5' : '-bottom-1.5'
-      )}
-      role="img"
-      aria-label="Pinned position"
-      title="Pinned position — right-click → Unpin to let auto-layout reclaim it"
-    >
-      <Pin className="h-2.5 w-2.5" />
     </span>
   );
 });

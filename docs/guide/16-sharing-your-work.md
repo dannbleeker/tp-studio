@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | **Standalone HTML viewer** | Sharing the full diagram with someone who doesn't have TP Studio. Double-click to open. | Single self-contained file. Read-only. Heaviest in size. |
 | **Read-only share link** | Quick share via Slack / email / chat. URL fragment encodes the full doc. | URL gets long for big diagrams. Receiver opens in their own TP Studio session (Browse Lock auto-engages). |
-| **Image / vector export** | Pasting into a deck, doc, or wiki. | Static. Lossy if PNG; vector if SVG/PDF. No interactivity. |
+| **Image / vector export** | Pasting into a deck, doc, or wiki. | Static. PNG, JPEG and the PDF's diagram are bitmaps; SVG scales. No interactivity. |
 
-Pick by the audience. Engineers and analysts: share link. Slide deck and stakeholder pack: vector PDF. The non-technical "open this with the file" audience: standalone HTML viewer.
+Pick by the audience. Engineers and analysts: share link. Slide deck and stakeholder pack: PDF. The non-technical "open this with the file" audience: standalone HTML viewer.
 
 ## The Export Picker
 
@@ -29,7 +29,7 @@ Five groups — **Images**, **Documents**, **Data**, **Annotations & reasoning**
 
 ### Documents
 
-- **PDF** — true vector PDF via jspdf + svg2pdf. Paginated if the diagram exceeds page-height. Optional annotation appendix, reasoning narrative, and per-type how-to-read legend.
+- **PDF** — the diagram as a high-resolution image, with header, legend and appendices as selectable text. Paginated if the diagram exceeds page-height. Optional annotation appendix, reasoning narrative, and per-type how-to-read legend.
 - **Print / Save as PDF…** — opens the **Print Preview Dialog** with mode picker (Standard / Workshop / Ink-saving), page setup (A4 / Letter, orientation, fit page / fit width), annotation appendix + reasoning + legend toggles, and header/footer merge fields. The browser print dialog opens after.
 - **PowerPoint deck (.pptx)** — workshop-ready `.pptx` with one slide per major section: cover (doc title + diagram type), System Scope (if filled), an embedded screenshot of the canvas (a tall diagram tiles across several full-width slides instead of shrinking), EC conflict statement (EC-only), paginated reasoning bullets (≤7 sentences/slide in topological order, assumption-edges filtered), Likely Core Driver(s) (CRT-only), and Method-checklist progress. Indigo brand band; vector content where possible. Generated client-side via lazy-loaded `pptxgenjs` — first invocation downloads the vendor chunk (~123 KB gz), subsequent exports are instant.
 - **Standalone HTML viewer** — single self-contained file (covered below).
@@ -112,7 +112,7 @@ Trade-offs:
 
 - **Mode picker:** Standard (full color), Workshop (bold high-contrast), Ink-saving (no fills, lighter strokes). Each renders the same diagram differently for context.
 - **Annotation appendix toggle:** include an addendum listing every entity description as a numbered footnote.
-- **Header / footer:** plain text + `{title}` / `{pageNumber}` / `{pageCount}` merge fields.
+- **Header / footer:** plain text + `{title}` / `{date}` / `{author}` / `{diagramType}` merge fields.
 - **Selection-only toggle:** print only the currently-selected entities (renders with non-selected nodes set to `visibility: hidden` so the canvas geometry stays intact).
 
 Browser print dialog opens once you click Print.
@@ -121,11 +121,11 @@ Browser print dialog opens once you click Print.
 
 The most underrated export. **Export…** → *Self-contained HTML viewer* generates a single `.html` file that contains:
 
-- The full TP Studio canvas runtime, bundled.
+- A picture of the diagram as it looks on your canvas.
+- Every entity with its type and description, the injections, the assumptions with their status, and for an Evaporating Cloud the spoken-out reading.
 - The current document, base64-embedded in a `<script type="application/json">` tag.
-- The current theme.
 
-Double-clicking the file opens it in any browser. No network calls. No JavaScript dependencies. Read-only — the viewer has no edit gestures wired up.
+Double-clicking the file opens it in any browser. No network calls. No scripts run. It is a page to read, not a canvas to pan or edit.
 
 Perfect for: airgapped audiences, security-conscious recipients, slides with embedded HTML, archival.
 
@@ -151,7 +151,7 @@ Sharing a diagram for feedback used to mean the feedback came back *somewhere el
 
 A comment is a short note pinned to one of three places: an **entity**, an **edge**, or the **whole diagram**. Open the panel with the speech-bubble button in the TopBar (or `Cmd+K → Comments`), select the thing you want to talk about, type, and post. With nothing selected the comment attaches to the diagram as a whole.
 
-Because comments live in `doc.comments` — part of the document, not a side-channel — they travel with **every** lossless route out: JSON export, the read-only share link, and the standalone HTML viewer all carry the threads with them. The async-review loop becomes: share the link (or send the JSON) → the reviewer pins objections to the causality where it's wrong → they send it back → you open it and see each note attached to the exact entity or edge in question.
+Because comments live in `doc.comments` — part of the document, not a side-channel — they travel with **every** lossless route out: JSON export and the read-only share link carry the threads with them. (The HTML viewer page doesn't show comments.) The async-review loop becomes: share the link (or send the JSON) → the reviewer pins objections to the causality where it's wrong → they send it back → you open it and see each note attached to the exact entity or edge in question.
 
 Each thread supports one level of **replies**, a **resolve / reopen** toggle, and inline **edit / delete**. The panel filters to **Open**, **Resolved**, or **All**, so a review pass is simply "work the Open list to zero." Click a thread's anchor chip to jump the canvas to whatever it's pinned to. Comments are signed with the name you set in the panel's *Signing as* field — a local label, not a login; TP Studio has no accounts.
 
@@ -165,7 +165,7 @@ Two boundaries worth knowing:
 > **🛠 How TP Studio helps**
 > - **`Cmd+K → Export`** — unified Export Picker.
 > - **`Cmd+K → Copy read-only share link`** — fragment-encoded URL share.
-> - **`Cmd+K → Print / Save as PDF`** — Print Preview Dialog.
+> - **`Cmd+E → Print / Save as PDF`** — Print Preview Dialog.
 > - **Standalone HTML viewer** — self-contained share artifact.
 > - **EC Workshop Sheet PDF** — one-page handout for EC workshops.
 > - **Browse Lock auto-engages on share-link load** — receivers can't accidentally edit.

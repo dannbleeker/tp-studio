@@ -1,3 +1,4 @@
+import { entitiesOfBuiltin } from './graph';
 import { newDocumentId, newEntityId } from './ids';
 import type { Entity, TPDocument } from './types';
 
@@ -16,7 +17,7 @@ import type { Entity, TPDocument } from './types';
  */
 export const spawnFRTFromCrt = (sourceDoc: TPDocument): TPDocument => {
   const t = Date.now();
-  const udes = Object.values(sourceDoc.entities).filter((e) => e.type === 'ude');
+  const udes = entitiesOfBuiltin(sourceDoc, 'ude');
 
   let ann = 0;
   const entities: Entity[] = [];

@@ -70,6 +70,9 @@ export const withWriteGuard = (cmd: Command): Command => ({
   ...cmd,
   run: async (store) => {
     if (!guardWriteOrToast()) return;
+    // The palette also opens over the Start page. Reveal the document rather than
+    // edit it out of sight.
+    if (store.startSection !== null) store.closeStart();
     await cmd.run(store);
   },
 });

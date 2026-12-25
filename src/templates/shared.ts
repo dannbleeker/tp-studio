@@ -1,3 +1,4 @@
+import { defaultEdgeKind } from '@/domain/factory';
 import { newDocumentId, newEdgeId, newEntityId } from '@/domain/ids';
 import type {
   DiagramType,
@@ -114,11 +115,7 @@ export const buildTemplate = (spec: TemplateSpec): TPDocument => {
       id: edgeId,
       sourceId,
       targetId,
-      kind:
-        e.kind ??
-        (spec.diagramType === 'ec' || spec.diagramType === 'goalTree'
-          ? 'necessity'
-          : 'sufficiency'),
+      kind: e.kind ?? defaultEdgeKind(spec.diagramType),
       ...(e.andGroup ? { andGroupId: getAndGroupId(e.andGroup) } : {}),
       ...(e.label ? { label: e.label } : {}),
       ...(e.isMutualExclusion ? { isMutualExclusion: true as const } : {}),

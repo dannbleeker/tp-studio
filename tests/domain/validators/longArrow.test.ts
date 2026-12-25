@@ -58,6 +58,11 @@ describe('CLR: long-arrow', () => {
     expect(longArrowWarnings([a, b, c, d], edges)).toHaveLength(0);
   });
 
+  it('truncates a long title by code point, never through an emoji', () => {
+    const { entities, edges } = spanningChain(`${'a'.repeat(30)}😀 and more`);
+    expect(longArrowWarnings(entities, edges)[0]?.message).toContain(`${'a'.repeat(30)}😀…`);
+  });
+
   it('attaches the one-click insert-step action', () => {
     const { entities, edges } = spanningChain();
     const warn = longArrowWarnings(entities, edges)[0];

@@ -6,7 +6,7 @@
 
 import { nanoid } from 'nanoid';
 import { createEdge } from '@/domain/factory';
-import { hasEdge } from '@/domain/graph';
+import { hasEdge, pruneSingletonJunctors } from '@/domain/graph';
 import type { Edge } from '@/domain/types';
 import { touch } from '../docMutate';
 import type { EdgesFactoryDeps } from './shared';
@@ -113,13 +113,20 @@ export function createJunctorActions({ get, applyDocChange }: EdgesFactoryDeps):
     const field = KIND_FIELD[kind];
     const existingGroup = edges.find((e) => e[field])?.[field];
     const groupId = existingGroup ?? nanoid(8);
+    // Already one group: succeed without an empty undo step.
+    if (edges.every((e) => e[field] === groupId)) return { ok: true, groupId };
+    // Joining edges take the group's flavour, so its members never disagree.
+    const andMode = edges.find((e) => e[field] === groupId)?.andMode;
     applyDocChange((prev) => {
       const nextEdges = { ...prev.edges };
       for (const id of edgeIds) {
         const e = nextEdges[id];
-        if (e) nextEdges[id] = { ...e, [field]: groupId };
+        if (!e) continue;
+        const { andMode: _own, ...rest } = e;
+        nextEdges[id] = { ...rest, [field]: groupId, ...(andMode ? { andMode } : {}) };
       }
-      return touch({ ...prev, edges: nextEdges });
+      // Pulling an edge over from another group can strand that group's last member.
+      return touch({ ...prev, edges: pruneSingletonJunctors(nextEdges) });
     });
     return { ok: true, groupId };
   };
@@ -139,7 +146,7 @@ export function createJunctorActions({ get, applyDocChange }: EdgesFactoryDeps):
           changed = true;
         }
       }
-      return changed ? touch({ ...prev, edges: nextEdges }) : prev;
+      return changed ? touch({ ...prev, edges: pruneSingletonJunctors(nextEdges) }) : prev;
     });
   };
 
@@ -175,11 +182,16 @@ export function createJunctorActions({ get, applyDocChange }: EdgesFactoryDeps):
       // id encodes the junctor kind for grep-friendliness.
       const kindField = KIND_FIELD[kind];
       const groupId = existing[kindField] ?? `${kind}_${nanoid(8)}`;
-      const newEdgeBase = createEdge({
-        sourceId: sourceEntityId,
-        targetId: existing.targetId,
-        [kindField]: groupId,
-      });
+      const newEdgeBase: Edge = {
+        ...createEdge({
+          sourceId: sourceEntityId,
+          targetId: existing.targetId,
+          [kindField]: groupId,
+          kind: existing.kind,
+        }),
+        // Join in the group's flavour (see `setAndMode`).
+        ...(existing.andMode ? { andMode: existing.andMode } : {}),
+      };
 
       applyDocChange((prev) => {
         const cur = prev.edges[existingEdgeId];

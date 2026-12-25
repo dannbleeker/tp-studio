@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { DocumentId, Entity } from '@/domain/types';
+import type { DocumentId, Entity, EntityType } from '@/domain/types';
 import { resetStoreForTest, useDocumentStore } from '@/store';
 import { makeEntity, resetIds as resetTestIds } from '../domain/helpers';
 
@@ -26,6 +26,23 @@ beforeEach(() => {
 afterEach(resetStoreForTest);
 
 describe('addImportedEntity', () => {
+  it("brings the source document's class along, but never overrides this document's", () => {
+    const sourceEntity: Entity = makeEntity({ type: 'risk' as EntityType, title: 'Fire' });
+    const risk = (label: string) => ({ risk: { id: 'risk', label, color: '#ff0000' } });
+    s().addImportedEntity({
+      sourceDocId: SOURCE_DOC_ID,
+      sourceEntity,
+      sourceClasses: risk('Risk'),
+    });
+    expect(s().doc.customEntityClasses?.risk?.label).toBe('Risk');
+    s().addImportedEntity({
+      sourceDocId: SOURCE_DOC_ID,
+      sourceEntity,
+      sourceClasses: risk('Other'),
+    });
+    expect(s().doc.customEntityClasses?.risk?.label).toBe('Risk');
+  });
+
   it('mints a new entity in the current doc with importedFrom set', () => {
     const sourceEntity: Entity = makeEntity({
       type: 'ude',

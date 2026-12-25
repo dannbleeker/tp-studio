@@ -1,4 +1,3 @@
-import { ancestorChain } from '@/domain/groups';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 
@@ -18,23 +17,5 @@ export const resolveEntityRef = (ref: string): string | null => {
     const hit = Object.values(doc.entities).find((e) => e.annotationNumber === n);
     return hit?.id ?? null;
   }
-  return doc.entities[ref] ? ref : null;
-};
-
-/**
- * Jump to an entity: expand collapsed ancestor groups, unhoist if needed,
- * then select. Used by the markdown link click delegator (FL-AN5) and the
- * search panel.
- */
-export const navigateToEntity = (id: string): void => {
-  const state = useDocumentStore.getState();
-  const ancestors = ancestorChain(currentDoc(state), id);
-  for (const a of ancestors) {
-    if (a.collapsed) state.toggleGroupCollapsed(a.id);
-  }
-  if (state.hoistedGroupId) {
-    const inHoist = ancestors.some((a) => a.id === state.hoistedGroupId);
-    if (!inHoist) state.unhoist();
-  }
-  state.selectEntity(id);
+  return Object.hasOwn(doc.entities, ref) ? ref : null;
 };

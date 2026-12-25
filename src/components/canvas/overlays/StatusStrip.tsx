@@ -72,6 +72,8 @@ export function StatusStrip() {
   const chips: {
     key: string;
     label: string;
+    /** For a chip whose label is an instruction: what clicking it does instead. */
+    cancel?: string;
     Icon: typeof Lock;
     onClick: () => void;
     tone: string;
@@ -154,6 +156,7 @@ export function StatusStrip() {
     chips.push({
       key: 'edge-join',
       label: 'Click another edge to AND-join',
+      cancel: 'Cancel the AND-join',
       Icon: Link2,
       tone: 'indigo',
       onClick: cancelEdgeJoinMode,
@@ -166,6 +169,7 @@ export function StatusStrip() {
     chips.push({
       key: 'pending-edge',
       label: 'Select target, then palette → Complete edge',
+      cancel: 'Cancel the new edge',
       Icon: Link2,
       tone: 'indigo',
       onClick: cancelPendingEdge,
@@ -180,7 +184,7 @@ export function StatusStrip() {
       aria-label="Active modes"
       className="pointer-events-none absolute right-4 bottom-4 z-10 flex flex-wrap items-center justify-end gap-1.5"
     >
-      {chips.map(({ key, label, Icon, onClick, tone }) => (
+      {chips.map(({ key, label, cancel, Icon, onClick, tone }) => (
         <button
           key={key}
           type="button"
@@ -189,8 +193,8 @@ export function StatusStrip() {
           // exit hoist, close panel, close wizard, etc.). The verb
           // varies, the gesture is consistent — "click to leave this
           // mode."
-          title={`Click to exit ${label}`}
-          aria-label={`Exit ${label}`}
+          title={cancel ?? `Click to exit ${label}`}
+          aria-label={cancel ? `${label}. ${cancel}` : `Exit ${label}`}
           className={clsx(
             'pointer-events-auto flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-[10px] shadow-xs backdrop-blur-xs transition',
             // Tone palette — keeps the strip readable in both light

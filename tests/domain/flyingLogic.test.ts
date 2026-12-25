@@ -333,3 +333,90 @@ describe('importFromFlyingLogic — nested user-saved schema', () => {
     expect(grouped[0]?.andGroupId).toBe(grouped[1]?.andGroupId);
   });
 });
+
+describe('importFromFlyingLogic — junctor fan-out and chains', () => {
+  const entity = (eid: number) =>
+    `<vertex eid="${eid}" type="entity" entityClass="Effect"><attribute key="title">n${eid}</attribute></vertex>`;
+  const junctor = (eid: number, kind: 'and' | 'or') =>
+    `<vertex eid="${eid}" type="junctor"><attribute key="tp-studio-${kind}-group-id">j${eid}</attribute></vertex>`;
+  const load = (vertices: string[], links: [number, number][]) => {
+    const edges = links
+      .map(([s, t], i) => `<edge eid="${100 + i}" source="${s}" target="${t}"/>`)
+      .join('');
+    const doc = importFromFlyingLogic(
+      `<flyingLogic><decisionGraph><vertices>${vertices.join('')}</vertices><edges>${edges}</edges></decisionGraph></flyingLogic>`
+    );
+    const name = (id: string) => doc.entities[id]?.title;
+    return Object.values(doc.edges).map((e) => ({
+      pair: `${name(e.sourceId)}>${name(e.targetId)}`,
+      and: e.andGroupId,
+      or: e.orGroupId,
+    }));
+  };
+
+  it('expands every output of a junctor under its own group id', () => {
+    const out = load(
+      [entity(1), entity(2), entity(3), entity(4), junctor(9, 'and')],
+      [
+        [1, 9],
+        [2, 9],
+        [9, 3],
+        [9, 4],
+      ]
+    );
+    expect(out.map((e) => e.pair).sort()).toEqual(['n1>n3', 'n1>n4', 'n2>n3', 'n2>n4']);
+    expect(new Set(out.map((e) => e.and)).size).toBe(2);
+  });
+
+  it('flattens a same-kind junctor chain', () => {
+    const out = load(
+      [entity(1), entity(2), entity(3), entity(4), junctor(8, 'and'), junctor(9, 'and')],
+      [
+        [1, 8],
+        [2, 8],
+        [8, 9],
+        [3, 9],
+        [9, 4],
+      ]
+    );
+    expect(out.map((e) => e.pair).sort()).toEqual(['n1>n4', 'n2>n4', 'n3>n4']);
+    expect(new Set(out.map((e) => e.and))).toEqual(new Set(['j9']));
+  });
+
+  it('keeps a different-kind nested junctor as its own group', () => {
+    const out = load(
+      [entity(1), entity(2), entity(3), entity(4), junctor(8, 'or'), junctor(9, 'and')],
+      [
+        [1, 8],
+        [2, 8],
+        [8, 9],
+        [3, 9],
+        [9, 4],
+      ]
+    );
+    expect(out).toHaveLength(3);
+    expect(out.filter((e) => e.or === 'j8')).toHaveLength(2);
+    // The AND is left with one input, so it is a plain arrow.
+    expect(out.find((e) => e.pair === 'n3>n4')?.and).toBeUndefined();
+  });
+
+  it('terminates on a junctor cycle', () => {
+    const out = load(
+      [entity(1), entity(2), junctor(8, 'and'), junctor(9, 'and')],
+      [
+        [1, 8],
+        [8, 9],
+        [9, 8],
+        [9, 2],
+      ]
+    );
+    expect(out.map((e) => e.pair)).toEqual(['n1>n2']);
+  });
+
+  it('ignores a diagram type that only exists on Object.prototype', () => {
+    const doc = importFromFlyingLogic(
+      '<flyingLogic><attribute key="tp-studio-diagram-type">constructor</attribute></flyingLogic>'
+    );
+    expect(doc.diagramType).toBe('crt');
+  });
+});

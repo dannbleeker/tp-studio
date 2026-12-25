@@ -41,6 +41,12 @@ describe('slug', () => {
     expect(slug('Отчёт 2026')).toBe('отчёт-2026');
   });
 
+  it('keeps combining marks and never splits a surrogate pair', () => {
+    expect(slug('हिन्दी पेड़')).toBe('हिन्दी-पेड़'.normalize('NFC'));
+    expect(slug('A\u030Arsplan')).toBe('årsplan');
+    expect(slug(`${'a'.repeat(59)}𠀋b`)).toBe(`${'a'.repeat(59)}𠀋`);
+  });
+
   it('still replaces punctuation and path separators', () => {
     expect(slug('a/b\\c:d*e?f')).toBe('a-b-c-d-e-f');
   });

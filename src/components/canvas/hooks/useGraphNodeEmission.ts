@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { actionEligibility } from '@/domain/actionEligibility';
 import { NODE_MIN_HEIGHT, NODE_WIDTH } from '@/domain/constants';
 import { rootCauseReachCounts, udeReachCounts } from '@/domain/coreDriver';
+import { isOfBuiltin } from '@/domain/entityPalettes';
 import { openCommentCountsByAnchor } from '@/domain/graph';
 import { descendantEntityCount } from '@/domain/groups';
 import { readingOrder } from '@/domain/readingOrder';
@@ -62,7 +63,10 @@ export const useGraphNodeEmission = (
   // narrowing here only spared a DOCUMENT-title edit; an ENTITY-title edit (the
   // edit-heavy hot path) still busted it. Edges stay a separate stable dep.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `entityTypeSignature` reads `doc` only via `doc.entities`; keyed on it deliberately.
-  const entityTypeSig = useMemo(() => entityTypeSignature(doc), [doc.entities]);
+  const entityTypeSig = useMemo(
+    () => entityTypeSignature(doc),
+    [doc.entities, doc.customEntityClasses]
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: reads `doc` only via entity id+type (captured by `entityTypeSig`) + edges; narrowed deliberately.
   const reachCounts = useMemo(() => udeReachCounts(doc), [entityTypeSig, doc.edges]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: topology-only, same as reachCounts above.
@@ -195,13 +199,13 @@ export const useGraphNodeEmission = (
       // no badges. `speculated` flags a value sourced from an active
       // override so the badge can read as "hypothetical".
       const effState = effectiveState(entity, derivedStates, speculationOverlay ?? undefined);
-      const speculated = speculationOverlay ? entity.id in speculationOverlay : false;
+      const speculated = speculationOverlay ? Object.hasOwn(speculationOverlay, entity.id) : false;
       // Session 135 — opt-in at-a-glance eligibility badge for TT Action
       // nodes. Only folded when the toggle is on; `'na'` (an action with
       // no precondition slot, or any non-action) is dropped so no badge
       // renders. Overlay-aware via the same `effectiveState` inputs.
       const eligibility =
-        showActionEligibility && entity.type === 'action'
+        showActionEligibility && isOfBuiltin(entity.type, 'action', doc.customEntityClasses)
           ? actionEligibility(doc, derivedStates, entity.id, speculationOverlay ?? undefined).status
           : 'na';
       // Session 135 — accessible name for the React Flow node wrapper.

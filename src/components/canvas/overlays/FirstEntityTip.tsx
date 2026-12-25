@@ -5,9 +5,9 @@ import { currentDoc } from '@/store/selectors';
 
 /**
  * Shown once the user has placed their first entity — points them at the
- * next interactions (Tab, drag-to-connect, palette). One-time per browser:
- * dismissed-state lives in uiSlice's `emptyStateTipDismissed` and the panel
- * stays gone for the session.
+ * next interactions (Tab, drag-to-connect, palette). Once per session:
+ * dismissed-state lives in uiSlice's `emptyStateTipDismissed`, which isn't
+ * persisted.
  *
  * The tip auto-hides past two entities — by then the user has the rhythm
  * and the tip just clutters the canvas.
@@ -48,20 +48,13 @@ export function FirstEntityTip() {
             </kbd>{' '}
             opens commands.
           </p>
-          {/* Session 87 (S27 + S28) — surface two hidden gestures: the
-              left-drag marquee selection (works on empty canvas
-              regions) and the Alt+drag splice (drop an entity onto
-              an edge to insert it inline). Both are useful but
-              undiscoverable without a hint. */}
+          {/* Session 87 (S27) — the marquee is useful but undiscoverable
+              without a hint. */}
           <p className="text-neutral-500 dark:text-neutral-400">
             <strong className="font-medium text-neutral-600 dark:text-neutral-300">
               Drag on empty canvas
             </strong>{' '}
-            to marquee-select · hold{' '}
-            <kbd className="rounded-sm border border-neutral-200 bg-neutral-50 px-1 py-px font-mono text-[10px] dark:border-neutral-700 dark:bg-neutral-800">
-              Alt
-            </kbd>{' '}
-            while dragging an entity onto an edge to splice it in.
+            to marquee-select.
           </p>
           {/* Session 92 UI polish #19 — rename + delete were
               discoverable only via the right-click menu before; this

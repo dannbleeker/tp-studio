@@ -56,7 +56,7 @@ describe('useSearchDimming', () => {
     const { result } = renderHook(() =>
       useSearchDimming(
         s().doc,
-        [],
+        [node(apple.id), node(apricot.id), node(banana.id)],
         [edge('between', apple.id, apricot.id), edge('toNonMatch', apple.id, banana.id)]
       )
     );

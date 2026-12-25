@@ -22,7 +22,7 @@ const SW = 'dist/sw.js';
 // Mirrors ON_DEMAND_VENDOR_CHUNKS in vite.config.ts. Duplicated on purpose:
 // a check that imports the value it is checking would pass just as happily
 // when the value never reached the worker, which is the whole failure mode.
-const VENDOR_CHUNKS = ['jspdf', 'html2canvas', 'svg2pdf', 'pptxgen', 'MarkdownPreview'];
+const VENDOR_CHUNKS = ['jspdf', 'html2canvas', 'pptxgen', 'MarkdownPreview'];
 
 // Identifiers that only exist at build time. Any of them surviving into the
 // worker means a closure was stringified and is now dangling.

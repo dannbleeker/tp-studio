@@ -5,6 +5,7 @@ import {
 } from 'react';
 import type { EdgeId, EntityId } from '@/domain/types';
 import { useDocumentStore } from '@/store';
+import { currentDoc } from '@/store/selectors';
 
 // A press must be held this long, roughly stationary, to count as a long-press.
 // 500ms matches the platform convention for touch context menus (iOS/Android).
@@ -12,6 +13,28 @@ const LONG_PRESS_MS = 500;
 // If the finger travels more than this before the timer fires, it's a pan or a
 // connection drag, not a long-press — cancel.
 const MOVE_CANCEL_PX = 12;
+
+/**
+ * Swallow the mouse events a browser synthesizes when the pressing finger lifts.
+ * They land on whatever is under it: the canvas (which would close the menu) or,
+ * when the menu was moved to fit the screen, a menu item (which would run it). So
+ * listen on the window, not the canvas. Many browsers send none after a long
+ * press; the next touch disarms this, or it would eat a real tap.
+ */
+const swallowRelease = (): void => {
+  const synthesized = ['mousedown', 'mouseup', 'click'] as const;
+  const disarm = (): void => {
+    for (const type of synthesized) window.removeEventListener(type, swallow, true);
+    window.removeEventListener('pointerdown', disarm, true);
+  };
+  const swallow = (e: Event): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'click') disarm();
+  };
+  for (const type of synthesized) window.addEventListener(type, swallow, true);
+  window.addEventListener('pointerdown', disarm, true);
+};
 
 /**
  * Touch long-press → context menu.
@@ -34,10 +57,6 @@ export function useLongPressContextMenu() {
   const timer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const lastPointerType = useRef<string>('mouse');
-  // Set when a long-press opened the menu, so the trailing `click` (finger lift)
-  // is swallowed before React Flow's `onPaneClick` / `onNodeClick` can fire and
-  // immediately close what we just opened.
-  const suppressNextClick = useRef(false);
 
   const cancel = (): void => {
     if (timer.current !== null) {
@@ -53,6 +72,12 @@ export function useLongPressContextMenu() {
     const nodeEl = el?.closest('.react-flow__node') as HTMLElement | null;
     const nodeId = nodeEl?.dataset.id as EntityId | undefined;
     if (nodeId) {
+      const doc = currentDoc(s);
+      // Same rules as the right-click path in `useCanvasContextMenuHandlers`.
+      if (!Object.hasOwn(doc.entities, nodeId)) {
+        if (Object.hasOwn(doc.groups, nodeId)) s.selectGroup(nodeId);
+        return;
+      }
       const cur = s.selection;
       const inGroup = cur.kind === 'entities' && cur.ids.length > 1 && cur.ids.includes(nodeId);
       if (!inGroup) s.selectEntity(nodeId);
@@ -62,6 +87,7 @@ export function useLongPressContextMenu() {
     const edgeEl = el?.closest('.react-flow__edge') as HTMLElement | null;
     const edgeId = edgeEl?.dataset.id as EdgeId | undefined;
     if (edgeId) {
+      if (!Object.hasOwn(currentDoc(s).edges, edgeId)) return;
       const cur = s.selection;
       const inGroup = cur.kind === 'edges' && cur.ids.length > 1 && cur.ids.includes(edgeId);
       if (!inGroup) s.selectEdge(edgeId);
@@ -75,11 +101,14 @@ export function useLongPressContextMenu() {
     lastPointerType.current = e.pointerType;
     if (e.pointerType === 'mouse') return;
     cancel();
+    // The wizard, nav bar and banners share this wrapper; a long press there is
+    // theirs (text selection, for one).
+    if (!(e.target as Element | null)?.closest('.react-flow__pane')) return;
     const { clientX: x, clientY: y } = e;
     start.current = { x, y };
     timer.current = window.setTimeout(() => {
       if (!start.current) return;
-      suppressNextClick.current = true;
+      swallowRelease();
       openMenuAt(start.current.x, start.current.y);
       cancel();
     }, LONG_PRESS_MS);
@@ -103,20 +132,11 @@ export function useLongPressContextMenu() {
     if (lastPointerType.current !== 'mouse') e.preventDefault();
   };
 
-  const onClickCapture = (e: ReactMouseEvent): void => {
-    if (suppressNextClick.current) {
-      suppressNextClick.current = false;
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
   return {
     onPointerDown,
     onPointerMove,
     onPointerUp,
     onPointerCancel,
     onContextMenuCapture,
-    onClickCapture,
   };
 }

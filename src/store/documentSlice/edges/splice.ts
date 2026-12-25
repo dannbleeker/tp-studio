@@ -9,11 +9,12 @@ import { createEdge, createEntity } from '@/domain/factory';
 import {
   pruneAssumptions,
   pruneComments,
+  pruneSingletonJunctors,
   reanchorEdgeComments,
   rehomeAssumptions,
 } from '@/domain/graph';
 import type { Edge, Entity } from '@/domain/types';
-import { prunedSpread, touch } from '../docMutate';
+import { inHoistedGroup, prunedSpread, touch } from '../docMutate';
 import type { EdgesFactoryDeps } from './shared';
 
 export type SpliceActions = {
@@ -52,17 +53,22 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
         annotationNumber,
       });
 
-      // Upstream half: source → new entity. Always clean — no label,
-      // assumptions, or back-edge flag inherited.
+      // Upstream half: source → new entity. Clean apart from the logic
+      // kind, which both halves keep — no label, assumptions, or back-edge flag.
       const upstreamEdge = createEdge({
         sourceId: edge.sourceId,
         targetId: newEntity.id,
+        kind: edge.kind,
       });
       // Downstream half: new entity → target. Inherits the edge's label + back-edge
       // flag (the half closer to the effect carries the semantic baggage of the
       // original step). Its assumptions follow via `rehomeAssumptions` below
       // (record-canonical — attachment is `record.edgeId`, not an edge field).
-      const downstreamBase = createEdge({ sourceId: newEntity.id, targetId: edge.targetId });
+      const downstreamBase = createEdge({
+        sourceId: newEntity.id,
+        targetId: edge.targetId,
+        kind: edge.kind,
+      });
       const downstreamEdge: Edge = {
         ...downstreamBase,
         ...(edge.label ? { label: edge.label } : {}),
@@ -72,11 +78,12 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
       applyDocChange((prev) => {
         if (!prev.edges[edgeId]) return prev;
         const { [edgeId]: _removed, ...remainingEdges } = prev.edges;
-        const nextEdges = {
+        // The spliced edge leaves its junctor, which may strand one member.
+        const nextEdges = pruneSingletonJunctors({
           ...remainingEdges,
           [upstreamEdge.id]: upstreamEdge,
           [downstreamEdge.id]: downstreamEdge,
-        };
+        });
         // The downstream half is the semantic continuation (it inherited the
         // edge's label), so the spliced edge's comments +
         // assumption records follow it onto `downstreamEdge` rather than orphan
@@ -92,13 +99,19 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
           nextEdges,
           prev.entities
         );
-        return touch({
-          ...prev,
-          entities: { ...prev.entities, [newEntity.id]: newEntity },
-          edges: nextEdges,
-          nextAnnotationNumber: annotationNumber + 1,
-          ...prunedSpread(prev, { assumptions, comments }),
-        });
+        return touch(
+          inHoistedGroup(
+            {
+              ...prev,
+              entities: { ...prev.entities, [newEntity.id]: newEntity },
+              edges: nextEdges,
+              nextAnnotationNumber: annotationNumber + 1,
+              ...prunedSpread(prev, { assumptions, comments }),
+            },
+            get().hoistedGroupId,
+            [newEntity.id]
+          )
+        );
       });
       // Select + enter inline-edit on the new entity so the user can type a
       // title immediately. Mirrors the Tab / right-click "Add child" flows.
@@ -136,8 +149,12 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
       // Upstream half: edge.source → entity. Clean — no inherited
       // metadata (label, assumptions, back-edge stay on the downstream
       // half, matching `spliceEdge`'s asymmetric distribution).
-      const upstream = createEdge({ sourceId: edge.sourceId, targetId: entityId });
-      const downstreamBase = createEdge({ sourceId: entityId, targetId: edge.targetId });
+      const upstream = createEdge({ sourceId: edge.sourceId, targetId: entityId, kind: edge.kind });
+      const downstreamBase = createEdge({
+        sourceId: entityId,
+        targetId: edge.targetId,
+        kind: edge.kind,
+      });
       const downstream: Edge = {
         ...downstreamBase,
         ...(edge.label ? { label: edge.label } : {}),
@@ -145,23 +162,24 @@ export function createSpliceActions({ get, set, applyDocChange }: EdgesFactoryDe
       };
       applyDocChange((prev) => {
         if (!prev.entities[entityId] || !prev.edges[edgeId]) return prev;
-        const nextEdges = {
+        const nextEdges = pruneSingletonJunctors({
           ...remainingEdges,
           [upstream.id]: upstream,
           [downstream.id]: downstream,
-        };
+        });
         // Re-home the spliced edge's comments + assumption records onto the
         // downstream half, then prune anything anchored
         // to the OTHER edges this splice dropped (the entity's old wiring).
-        const comments = pruneComments(
-          reanchorEdgeComments(prev.comments, edgeId, downstream.id),
-          nextEdges,
-          prev.entities
-        );
         const assumptions = pruneAssumptions(
           rehomeAssumptions(prev.assumptions, edgeId, downstream.id),
           nextEdges,
           prev.entities
+        );
+        const comments = pruneComments(
+          reanchorEdgeComments(prev.comments, edgeId, downstream.id),
+          nextEdges,
+          prev.entities,
+          assumptions
         );
         return touch({
           ...prev,

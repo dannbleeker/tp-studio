@@ -1,5 +1,5 @@
 import { displayTitle } from '@/domain/entityPalettes';
-import { incomingEdges, outgoingEdges } from '@/domain/graph';
+import { causalView, entitiesOfBuiltin, incomingEdges, outgoingEdges } from '@/domain/graph';
 import type { Entity, TPDocument } from '@/domain/types';
 import { csvRow, slug, triggerDownload } from './shared';
 
@@ -171,8 +171,9 @@ const outcomeFor = (doc: TPDocument, action: Entity): string => {
 export const buildTtTasksCsv = (doc: TPDocument): string => {
   const lines: string[] = [csvRow([...HEADER])];
 
-  const actions = Object.values(doc.entities)
-    .filter((e) => e.type === 'action')
+  const causal = causalView(doc);
+  const actions = entitiesOfBuiltin(doc, 'action')
+    .slice()
     .sort((a, b) => {
       const ao = a.ordering ?? a.annotationNumber;
       const bo = b.ordering ?? b.annotationNumber;
@@ -187,8 +188,8 @@ export const buildTtTasksCsv = (doc: TPDocument): string => {
       csvRow([
         action.ordering ?? action.annotationNumber,
         action.title.trim() || '(untitled action)',
-        preconditionFor(doc, action),
-        outcomeFor(doc, action),
+        preconditionFor(causal, action),
+        outcomeFor(causal, action),
         ownerFor(action),
         dueDateFor(action),
         statusFor(action),
@@ -212,5 +213,5 @@ export const exportTtTasks = (doc: TPDocument): number => {
   triggerDownload(blob, `${slug(doc.title)}-tt-tasks.csv`);
   // One CSV record per action — count the source rows directly so a cell with
   // an embedded newline (quoted per RFC 4180) can't inflate the toast count.
-  return Object.values(doc.entities).filter((e) => e.type === 'action').length;
+  return entitiesOfBuiltin(doc, 'action').length;
 };

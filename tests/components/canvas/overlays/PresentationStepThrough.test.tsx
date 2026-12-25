@@ -14,7 +14,6 @@ const { mockFlowRef } = vi.hoisted(() => ({
   mockFlowRef: {
     current: {
       fitView: vi.fn(),
-      setNodes: vi.fn(),
     },
   },
 }));
@@ -101,7 +100,6 @@ beforeEach(() => {
   cleanup(); // unmount any prior render before resetting the store
   resetStoreForTest();
   mockFlowRef.current.fitView.mockClear();
-  mockFlowRef.current.setNodes.mockClear();
 });
 afterEach(cleanup);
 
@@ -303,18 +301,6 @@ describe('PresentationStepThrough — click next', () => {
     expect(mockFlowRef.current.fitView).toHaveBeenCalledWith(
       expect.objectContaining({ nodes: [{ id: first.id }], padding: 0.3 })
     );
-  });
-
-  it('clicking Next calls setNodes to mirror selection into React Flow', () => {
-    seedOrderedPair();
-    enterPresentation();
-    renderChip();
-
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'Next entity' }));
-    });
-
-    expect(mockFlowRef.current.setNodes).toHaveBeenCalledOnce();
   });
 
   it('position label updates to "1 / 2" after first Next click from no selection', () => {

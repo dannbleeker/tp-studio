@@ -20,9 +20,6 @@ open. What it did remove was a duplicated environment block that had drifted int
   panel shows no registration at all on a managed profile, the cause is enterprise policy clearing site
   data on exit, and **no code change makes the app work offline** — that needs an IT exception for the
   origin, not a commit.
-- **`e2e/offline.spec.ts` has never executed here.** The container's Chromium doesn't match the pinned
-  `@playwright/test`, so CI's `e2e` job is its first real run — expect to goal-seek it once. The
-  behaviour it asserts *was* verified independently against the real build in a real browser.
 - **`readiness.repairRequested` is computed but not shown.** A fifth About row would be cheap if the
   self-heal ever needs observing in the field.
 - **Warm-up success is counted by `response.ok`, not by a cache hit.** That is precisely what let the
@@ -246,7 +243,7 @@ mechanism traced but no trigger established, is recorded here so it isn't re-der
   in the meantime — the number is now correct *as of when it was taken* (the
   readback race is fixed), and it self-corrects on a press or a reopen.
 - **Dependency chunks of the on-demand vendors are still precached.** The deferral is
-  name-based (`jspdf|html2canvas|svg2pdf|pptxgen|MarkdownPreview`), so chunks those
+  name-based (`jspdf|html2canvas|pptxgen|MarkdownPreview`), so chunks those
   vendors pull in — canvg, DOMPurify, ~58 KB gz between them — stay inside the
   all-or-nothing install. Reported twice by the Session 215 hunt and not acted on:
   shrinking an install that currently succeeds is an optimisation, and the failure
@@ -264,17 +261,12 @@ mechanism traced but no trigger established, is recorded here so it isn't re-der
   prune dangling edges).
 - **Writes that widen `tabOrder` persist before the state update** (`openTab`), so during those writes
   the quota listener's open-set is briefly stale.
-- **`nextAnnotationNumber` is trusted verbatim on import** — rebuilt only when absent, so a file claiming
-  `1` with entities at `#7` mints duplicate badges.
 - **`validateAttributes` / `validateMethodChecklist` / `validateCustomEntityClasses` assign into a bare
   `{}`** without the reserved-key guard `validateRecord` has. No UI can name an attribute `__proto__`.
 - **A single NaN-coordinate obstacle disables obstacle avoidance for the whole routing pass** — closed
   today by `persistenceValidators`, so this is defence-in-depth only.
-- **`ttTasks` / `prtPlan` use exact `type ===` where `riskRegister` uses `entitiesOfBuiltin`** — a custom
-  class with `supersetOf: 'action'` is an action everywhere except the TT task CSV.
-- **`htmlExport`'s `btoa(unescape(encodeURIComponent(…)))` throws on a lone surrogate.** Not reproduced.
-- **`csvImport` / `whiteboardImport` call `addEntity` once per row**, each a full `applyDocChange` — a
-  5000-line paste means 5000 undo steps and 5000 doc clones, with no row cap.
+- **Card drag gestures are written but unreachable** — `useCanvasDragHandlers` (drag to place, Alt+drag to
+  splice) sits behind `nodesDraggable={false}`. Dann's call: bring dragging back, or delete the handlers.
 
 One older finding was closed **without a fix**, recorded so it isn't re-hunted:
 - **`routeEdge` returns a bezier it already measured as blocked** when A* reports direct visibility
@@ -415,7 +407,7 @@ The quirks that only lived here, kept because `CLAUDE.md` doesn't carry them:
 
 ### Lazy-loaded chunks
 Pay their cost on demand: `html-to-image`, `dagre`+`@/domain/layout` (guarded by
-`tests/build/dagreLazyLoadBoundary.test.ts`), `jspdf`+`svg2pdf.js`+`html2canvas`, `pptxgenjs`,
+`tests/build/dagreLazyLoadBoundary.test.ts`), `jspdf`+`html2canvas`, `pptxgenjs`,
 `PrintAppendix`, `CommandPalette`, `MarkdownPreview`+DOMPurify.
 
 ---

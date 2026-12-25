@@ -69,4 +69,32 @@ describe('copyPngToClipboard', () => {
     expect(await copyPngToClipboard([])).toBe('empty');
     expect(write).not.toHaveBeenCalled();
   });
+
+  it('writes the captured PNG without a fetch, which the CSP would refuse', async () => {
+    const write = vi.fn(async (_items: { parts: Record<string, Blob> }[]) => {});
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('navigator', { clipboard: { write } });
+    vi.stubGlobal('fetch', fetchSpy);
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        constructor(readonly parts: Record<string, Blob>) {}
+      }
+    );
+    vi.doMock('html-to-image', () => ({
+      toPng: async () => `data:image/png;base64,${btoa('PNG!')}`,
+    }));
+    const viewport = document.createElement('div');
+    viewport.className = 'react-flow__viewport';
+    document.body.append(viewport);
+    const node = { id: 'a', position: { x: 0, y: 0 }, data: {}, width: 10, height: 10 } as Node;
+
+    expect(await copyPngToClipboard([node])).toBe('ok');
+    const blob = write.mock.calls[0]?.[0][0]?.parts['image/png'];
+    expect(blob?.type).toBe('image/png');
+    expect(blob?.size).toBe(4);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    viewport.remove();
+    vi.doUnmock('html-to-image');
+  });
 });

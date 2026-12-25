@@ -277,3 +277,12 @@ describe('CommandPalette', () => {
     });
   });
 });
+
+describe('CommandPalette — IME composition', () => {
+  it('does not run the highlighted command on the composing Enter', () => {
+    open();
+    const { container } = render(<CommandPalette />);
+    fireEvent.keyDown(container.querySelector('input')!, { key: 'Enter', keyCode: 229 });
+    expect(useDocumentStore.getState().paletteOpen).toBe(true);
+  });
+});

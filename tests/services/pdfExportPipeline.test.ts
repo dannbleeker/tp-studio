@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Node } from '@xyflow/react';
-import { toSvg } from 'html-to-image';
+import { toPng } from 'html-to-image';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportToVectorPdf } from '@/services/exporters/pdfExport';
 import { triggerDownload } from '@/services/exporters/shared';
@@ -11,8 +11,8 @@ import { makeDoc, makeEdge, makeEntity, resetIds } from '../domain/helpers';
  *
  * The sibling `pdfExport.test.ts` covers the pure helpers (decoder, page-count
  * math, placeholder + appendix-estimate). This file drives the full pipeline
- * by mocking the heavy boundaries — `html-to-image`'s `toSvg`, the lazy
- * `loadJsPdf` (a fake recording jsPDF), `svg2pdf.js`, and the download
+ * by mocking the heavy boundaries — `html-to-image`'s `toPng`, the lazy
+ * `loadJsPdf` (a fake recording jsPDF), and the download
  * side-effect — so the capture → paginate → appendix → download flow runs
  * end-to-end in jsdom.
  */
@@ -23,16 +23,18 @@ const pdfMock = vi.hoisted(() => ({
     pages: number;
     texts: string[];
     clips: number;
+    images: number;
     rects: Array<{ x: number; y: number; w: number; h: number; style: string | null }>;
   }>,
 }));
 
-vi.mock('@/services/exporters/pdfShared', () => {
+vi.mock('@/services/exporters/pdfShared', async (importOriginal) => {
   class FakePdf {
     opts: { format?: string };
     pages = 1;
     texts: string[] = [];
     clips = 0;
+    images = 0;
     rects: Array<{ x: number; y: number; w: number; h: number; style: string | null }> = [];
     constructor(opts: { format?: string }) {
       this.opts = opts;
@@ -40,6 +42,13 @@ vi.mock('@/services/exporters/pdfShared', () => {
     }
     addPage(): void {
       this.pages += 1;
+    }
+    getNumberOfPages(): number {
+      return this.pages;
+    }
+    setPage(): void {}
+    addImage(): void {
+      this.images += 1;
     }
     setFontSize(): void {}
     setTextColor(): void {}
@@ -63,12 +72,13 @@ vi.mock('@/services/exporters/pdfShared', () => {
       return new Blob(['pdf'], { type: 'application/pdf' });
     }
   }
-  return { loadJsPdf: () => Promise.resolve(FakePdf) };
+  return {
+    ...(await importOriginal<typeof import('@/services/exporters/pdfShared')>()),
+    loadJsPdf: () => Promise.resolve(FakePdf),
+  };
 });
 
-vi.mock('svg2pdf.js', () => ({ svg2pdf: () => Promise.resolve() }));
-
-vi.mock('html-to-image', () => ({ toSvg: vi.fn() }));
+vi.mock('html-to-image', () => ({ toPng: vi.fn() }));
 
 vi.mock('@/services/exporters/shared', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/exporters/shared')>()),
@@ -76,10 +86,8 @@ vi.mock('@/services/exporters/shared', async (importOriginal) => ({
 }));
 
 const mockDownload = vi.mocked(triggerDownload);
-const mockToSvg = vi.mocked(toSvg);
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const svgDataUrl = (w: number, h: number): string =>
-  `data:image/svg+xml;charset=utf-8,<svg xmlns="${SVG_NS}" width="${w}" height="${h}"></svg>`;
+const mockToPng = vi.mocked(toPng);
+const PNG = 'data:image/png;base64,AAAA';
 
 const nodes = [
   {
@@ -93,6 +101,11 @@ const nodes = [
   },
 ] as unknown as Node[];
 
+// Page count follows the node bounds, so a tall diagram is a tall node.
+const tallNodes = [
+  { ...nodes[0]!, height: 4000, measured: { width: 100, height: 4000 } },
+] as unknown as Node[];
+
 const firstPdf = () => {
   const inst = pdfMock.instances[0];
   if (!inst) throw new Error('no jsPDF instance recorded');
@@ -103,8 +116,8 @@ beforeEach(() => {
   resetIds();
   pdfMock.instances.length = 0;
   mockDownload.mockClear();
-  mockToSvg.mockReset();
-  mockToSvg.mockResolvedValue(svgDataUrl(800, 600));
+  mockToPng.mockReset();
+  mockToPng.mockResolvedValue(PNG);
   document.body.innerHTML = '<div class="react-flow__viewport"></div>';
 });
 afterEach(() => {
@@ -125,10 +138,9 @@ describe('exportToVectorPdf — full pipeline', () => {
   });
 
   it('paginates a tall diagram across multiple pages', async () => {
-    mockToSvg.mockResolvedValueOnce(svgDataUrl(800, 4000));
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes);
+    const ok = await exportToVectorPdf(doc, tallNodes);
 
     expect(ok).toBe(true);
     expect(firstPdf().pages).toBeGreaterThan(1);
@@ -200,10 +212,9 @@ describe('exportToVectorPdf — full pipeline', () => {
 
   it('repeats the legend on every page of a multi-page diagram', async () => {
     // Per-page (not just first-page) so each physical sheet is self-explanatory.
-    mockToSvg.mockResolvedValueOnce(svgDataUrl(800, 4000));
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes, { includeLegend: true });
+    const ok = await exportToVectorPdf(doc, tallNodes, { includeLegend: true });
 
     expect(ok).toBe(true);
     const legendHits = firstPdf().texts.filter((t) => t.includes('How to read this')).length;
@@ -215,10 +226,9 @@ describe('exportToVectorPdf — full pipeline', () => {
   it('clips every diagram page to the drawable band so the diagram never bleeds over the header/footer', async () => {
     // Without the clip, a multi-page diagram's full-height SVG paints over the
     // header/footer/legend bands and duplicates content across the page seam.
-    mockToSvg.mockResolvedValueOnce(svgDataUrl(800, 4000));
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes);
+    const ok = await exportToVectorPdf(doc, tallNodes);
     expect(ok).toBe(true);
 
     const pdf = firstPdf();
@@ -243,10 +253,9 @@ describe('exportToVectorPdf — full pipeline', () => {
     // shrinks by the SAME band. Without this, a regression in the
     // drawableTop/drawableHeight subtraction would let the legend overprint the
     // diagram while every text/count assertion still passed.
-    mockToSvg.mockResolvedValueOnce(svgDataUrl(800, 4000));
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes, { includeLegend: true });
+    const ok = await exportToVectorPdf(doc, tallNodes, { includeLegend: true });
     expect(ok).toBe(true);
 
     const clipRect = firstPdf().rects.find((r) => r.style === null);
@@ -299,7 +308,7 @@ describe('exportToVectorPdf — full pipeline', () => {
   });
 
   it('uses the dark surface colour when the document is in dark mode', async () => {
-    // captureCanvasSvg reads `documentElement.classList.contains('dark')` to
+    // the capture reads `documentElement.classList.contains('dark')` to
     // pick SURFACE_DARK vs SURFACE_LIGHT — exercise the dark branch.
     document.documentElement.classList.add('dark');
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
@@ -312,28 +321,69 @@ describe('exportToVectorPdf — full pipeline', () => {
     }
   });
 
-  it('falls back to the viewBox when the SVG has no width/height attributes', async () => {
-    mockToSvg.mockResolvedValueOnce(
-      `data:image/svg+xml;charset=utf-8,<svg xmlns="${SVG_NS}" viewBox="0 0 800 600"></svg>`
-    );
+  it('places the captured PNG on every diagram page', async () => {
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes);
+    await exportToVectorPdf(doc, tallNodes);
 
-    expect(ok).toBe(true);
-    expect(firstPdf().pages).toBe(1);
+    expect(firstPdf().pages).toBeGreaterThan(1);
+    expect(firstPdf().images).toBe(firstPdf().pages);
   });
 
-  it('falls back to default dimensions when the SVG carries neither size nor viewBox', async () => {
-    mockToSvg.mockResolvedValueOnce(
-      `data:image/svg+xml;charset=utf-8,<svg xmlns="${SVG_NS}"></svg>`
+  it('counts the real pages for {pageCount}, however long the appendix', async () => {
+    const entities = Array.from({ length: 30 }, (_, i) =>
+      makeEntity({ title: `E${i}`, description: Array(20).fill('line').join('\n') })
     );
+    const doc = makeDoc(entities, []);
+
+    await exportToVectorPdf(doc, nodes, { includeAppendix: true, header: 'p {pageCount}' });
+
+    const { pages, texts } = firstPdf();
+    expect(pages).toBeGreaterThan(5);
+    expect(texts.filter((t) => t === `p ${pages}`)).toHaveLength(pages);
+  });
+
+  it('captures only the selection when selectedIds is given', async () => {
     const doc = makeDoc([makeEntity({ title: 'A' })], []);
 
-    const ok = await exportToVectorPdf(doc, nodes);
+    await exportToVectorPdf(doc, nodes, { selectedIds: new Set(['a']) });
 
-    expect(ok).toBe(true);
-    expect(firstPdf().pages).toBe(1);
+    const filter = mockToPng.mock.calls[0]?.[1]?.filter;
+    const el = (cls: string, id?: string): HTMLElement => {
+      const d = document.createElement('div');
+      d.className = cls;
+      if (id) d.dataset.id = id;
+      return d;
+    };
+    expect(filter?.(el('react-flow__node', 'a'))).toBe(true);
+    expect(filter?.(el('react-flow__node', 'b'))).toBe(false);
+    // Each React Flow edge sits in its own <svg>, the only level the filter sees.
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = '<g class="react-flow__edge" data-id="e1"></g>';
+    expect(filter?.(svg as unknown as HTMLElement)).toBe(false);
+    expect(filter?.(el('react-flow__edgelabel-renderer'))).toBe(false);
+  });
+
+  it('applies the chosen mode to the canvas for the capture only', async () => {
+    const viewport = document.querySelector('.react-flow__viewport') as HTMLElement;
+    viewport.innerHTML =
+      '<svg><path class="react-flow__edge-path" style="stroke: red;"></path></svg>';
+    const path = viewport.querySelector('path') as SVGPathElement;
+    let during = '';
+    let strokeDuring = '';
+    mockToPng.mockImplementationOnce(async () => {
+      during = viewport.className;
+      strokeDuring = path.style.strokeWidth;
+      return PNG;
+    });
+    const doc = makeDoc([makeEntity({ title: 'A' })], []);
+
+    await exportToVectorPdf(doc, nodes, { mode: 'inksaving' });
+
+    expect(during).toContain('pdf-mode-inksaving');
+    expect(viewport.className).not.toContain('pdf-mode');
+    expect(strokeDuring).toBe('0.75px');
+    expect(path.getAttribute('style')).toBe('stroke: red;');
   });
 
   it('breaks the appendix across pages and labels an untitled entity', async () => {

@@ -261,7 +261,7 @@ describe('quota error listener — fallthrough (nothing to free)', () => {
     const toasts = s().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0]!.kind).toBe('error');
-    expect(toasts[0]!.message).toMatch(/close some tabs/i);
+    expect(toasts[0]!.message).toMatch(/export your trees to files first/i);
   });
 });
 

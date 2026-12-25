@@ -29,6 +29,7 @@
 import { useStore as useRFStore } from '@xyflow/react';
 import { useShallow } from 'zustand/shallow';
 import { type RootStore, useDocumentStore } from '@/store';
+import { isDialogTarget } from './keyboardUtils';
 
 export type CanvasInteractionState = {
   isEditing: boolean;
@@ -38,35 +39,55 @@ export type CanvasInteractionState = {
 };
 
 /**
- * True when any CENTERED modal dialog is open — the kind that takes over the
- * foreground with a backdrop. Canvas overlays (the SelectionToolbar) hide
- * while one is up. Deliberately EXCLUDES side panels — the Inspector and the
- * Revision panel (`historyPanelOpen`) — since the toolbar is designed to
- * coexist with those.
- *
- * Keep this in sync with the dialog flags in `dialogsSlice`: a new centered
- * dialog must be added here, or canvas overlays will render behind it. The
- * gap that motivated extracting this (Import picker / Pattern library / About
- * / Whiteboard-paste / Read-all-at-once / visual-diff Compare were missing)
- * is covered by `tests/hooks/canvasInteractionState.test.ts`.
+ * True when a dialog owns the foreground, so canvas keys must not reach the
+ * document behind it. Keep in sync with the dialog flags in `dialogsSlice`.
  */
-export const isAnyModalOpen = (s: RootStore): boolean =>
+export const isDialogOpen = (s: RootStore): boolean =>
   s.settingsOpen ||
   s.helpOpen ||
   s.aboutOpen ||
   s.docSettingsOpen ||
-  s.searchOpen ||
   s.printOpen ||
   s.diagramPickerOpen !== null ||
   s.exportPickerOpen ||
   s.importPickerOpen ||
+  s.importEntityPicker !== null ||
+  s.linkEntityPickerOpen ||
   s.patternLibraryOpen !== null ||
   s.whiteboardPasteOpen ||
   s.readAllAtOnceOpen ||
   s.quickCaptureOpen ||
+  s.threeCloudOpen ||
+  s.edgeScrutinyId !== null ||
+  s.injectionFlowerEntityId !== null ||
+  s.diceGameOpen ||
+  s.jonahQuickCheckOpen ||
+  s.obstacleIoIntakeOpen ||
+  s.analysisJourneyOpen ||
   s.confirmDialog !== null ||
-  s.sideBySideRevisionId !== null ||
-  s.compareRevisionId !== null;
+  s.promptDialog !== null ||
+  s.sideBySideRevisionId !== null;
+
+/**
+ * True when canvas overlays (the SelectionToolbar) should hide: any dialog,
+ * plus the find panel and visual-diff mode. Deliberately EXCLUDES side panels —
+ * the Inspector and the Revision panel — which the toolbar coexists with. The
+ * palette and walkthrough are tracked separately by the toolbar's consumers.
+ */
+export const isAnyModalOpen = (s: RootStore): boolean =>
+  s.searchOpen || s.compareRevisionId !== null || isDialogOpen(s);
+
+/**
+ * True when document-editing shortcuts must stand down: the Start page is over
+ * the document (presentation mode never shows Start), or a dialog, the palette
+ * or the walkthrough has the foreground, or the key came from inside a dialog.
+ */
+export const isDocumentKeyboardBlocked = (s: RootStore, target: EventTarget | null): boolean =>
+  (s.startSection !== null && s.appMode !== 'presentation') ||
+  s.paletteOpen ||
+  s.walkthrough.kind !== 'closed' ||
+  isDialogOpen(s) ||
+  isDialogTarget(target);
 
 export function useCanvasInteractionState(): CanvasInteractionState {
   // App-state-side flags. One shallow-equal selector — re-renders

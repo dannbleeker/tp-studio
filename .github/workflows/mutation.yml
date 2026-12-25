@@ -52,5 +52,16 @@ jobs:
             echo "mutation score unchanged."
           else
             git commit -m "chore(stats): refresh mutation score [skip ci]"
-            git push
+            # main has almost certainly moved during a 1-2 h run. Rebase the
+            # score-only commit on top and retry (same loop as stats.yml).
+            pushed=false
+            for attempt in 1 2 3 4 5; do
+              if git pull --rebase --autostash origin main && git push; then
+                pushed=true; echo "pushed on attempt $attempt"; break
+              fi
+              echo "push attempt $attempt rejected; retrying in 5s…"; sleep 5
+            done
+            if [[ "$pushed" != true ]]; then
+              echo "::error::mutation score push failed after 5 attempts"; exit 1
+            fi
           fi

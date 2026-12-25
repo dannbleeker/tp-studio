@@ -1,5 +1,5 @@
 import { defaultEntityType } from '@/domain/entityPalettes';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import { spawnECFromConflict } from '@/domain/spawnEC';
 import type { TPDocument, Warning } from '@/domain/types';
 import type { RootStore } from '@/store/types';
@@ -27,7 +27,7 @@ export type WarningActionHandler = (store: RootStore, doc: TPDocument, warning: 
  */
 const convertExtraGoalsToCsfs: WarningActionHandler = (store, doc) => {
   if (doc.diagramType !== 'goalTree') return;
-  const goals = entitiesOfType(doc, 'goal');
+  const goals = entitiesOfBuiltin(doc, 'goal');
   if (goals.length <= 1) return;
   // Sort by `annotationNumber` (per-doc monotonic counter assigned at
   // creation) — survives multiple entities created in the same

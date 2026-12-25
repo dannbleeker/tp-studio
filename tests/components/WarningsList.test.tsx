@@ -1,8 +1,8 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WarningsList } from '@/components/inspector/WarningsList';
 import type { Warning } from '@/domain/types';
-import { resetStoreForTest } from '@/store';
+import { resetStoreForTest, useDocumentStore } from '@/store';
 
 beforeEach(resetStoreForTest);
 afterEach(cleanup);
@@ -63,5 +63,27 @@ describe('WarningsList', () => {
     expect(container.textContent).toMatch(
       /Categories of Legitimate Reservation \(1 open, 1 resolved\)/
     );
+  });
+});
+
+describe('WarningsList — Browse Lock', () => {
+  it('does not resolve a warning while locked', () => {
+    useDocumentStore.getState().setBrowseLocked(true);
+    render(
+      <WarningsList
+        warnings={[
+          {
+            id: 'w1',
+            ruleId: 'clarity',
+            tier: 'clarity',
+            message: 'm',
+            target: { kind: 'document' },
+            resolved: false,
+          },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /resolved/i }));
+    expect(useDocumentStore.getState().doc.resolvedWarnings.w1).toBeUndefined();
   });
 });

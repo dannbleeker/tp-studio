@@ -67,6 +67,9 @@ export const renderMarkdown = (src: string): string => {
       'data-entity-ref',
       'target',
       'rel',
+      // Ordered-list numbering and GFM table column alignment.
+      'start',
+      'align',
     ],
   });
 

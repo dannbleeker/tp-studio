@@ -149,3 +149,21 @@ describe('findMatches', () => {
     expect(matches[0]!).toMatchObject({ id: 'c1', field: 'body' });
   });
 });
+
+describe('findMatches — unicode and regex flags', () => {
+  const titled = (...titles: string[]) => {
+    const list = titles.map((title) => makeEntity({ title }));
+    return makeDoc(list, []);
+  };
+
+  it('treats non-ASCII letters as part of a word', () => {
+    const doc = titled('Vente på svar', 'Øget pres');
+    expect(findMatches(doc, 'på', { wholeWord: true })).toHaveLength(1);
+    expect(findMatches(doc, 'øget', { wholeWord: true })).toHaveLength(1);
+    expect(findMatches(doc, 'get', { wholeWord: true })).toEqual([]);
+  });
+
+  it.each(['/cat/g', '/cat/y', '/cat/m'])('%s matches every haystack, any case', (query) => {
+    expect(findMatches(titled('cat one', 'CAT two'), query, { regex: true })).toHaveLength(2);
+  });
+});

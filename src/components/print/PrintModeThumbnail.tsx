@@ -16,8 +16,7 @@ export const MODE_LABEL: Record<PrintMode, string> = {
 };
 
 export const MODE_HINT: Record<PrintMode, string> = {
-  standard:
-    'Default vector PDF via the browser. Letter / A4, auto-tiled across pages with the print stylesheet.',
+  standard: 'Default look. Letter / A4, auto-tiled across pages.',
   workshop:
     'High-contrast, large-font, designed to be readable across a meeting room. Group rectangles render as wide bands; entity titles bump to 18pt.',
   inksaving:

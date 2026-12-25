@@ -1,6 +1,8 @@
 import { Check, FlaskConical, Undo2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { useShallow } from 'zustand/shallow';
+import { hasEscapeLayer } from '@/hooks/escapeLayers';
+import { guardWriteOrToast } from '@/services/browseLock';
 import { useDocumentStore } from '@/store';
 
 /**
@@ -32,7 +34,8 @@ export function SpeculationBanner() {
   useEffect(() => {
     if (overlay === null) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // A dialog or menu opened over the canvas closes first.
+      if (e.key === 'Escape' && !e.defaultPrevented && !hasEscapeLayer()) {
         e.preventDefault();
         revert();
       }
@@ -57,7 +60,9 @@ export function SpeculationBanner() {
       </span>
       <button
         type="button"
-        onClick={commit}
+        onClick={() => {
+          if (guardWriteOrToast()) commit();
+        }}
         disabled={count === 0}
         className="flex items-center gap-1 rounded-full bg-accent-600 px-2 py-0.5 font-medium text-[11px] text-white transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="Commit speculative states to the document"

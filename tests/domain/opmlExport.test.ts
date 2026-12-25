@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { exportToOpml } from '@/domain/opmlExport';
 import { resetStoreForTest, useDocumentStore } from '@/store';
@@ -116,5 +117,17 @@ describe('exportToOpml (Block D / N1)', () => {
     seedEntity('Second root');
     const xml = exportCurrent();
     expect(xml.indexOf('text="Second root"')).toBeGreaterThan(xml.indexOf('text="First root"'));
+  });
+});
+
+describe('exportToOpml — whitespace in attributes', () => {
+  it('writes line breaks and tabs as character references so `_note` keeps them', () => {
+    const e = seedEntity('A');
+    useDocumentStore.getState().updateEntity(e.id, { description: 'one\r\ntwo\n\tthree' });
+
+    const xml = exportCurrent();
+    expect(xml).toContain('_note="one&#13;&#10;two&#10;&#9;three"');
+    const parsed = new DOMParser().parseFromString(xml, 'application/xml');
+    expect(parsed.querySelector('outline')?.getAttribute('_note')).toBe('one\r\ntwo\n\tthree');
   });
 });

@@ -7,13 +7,9 @@ import { expect, test } from '@playwright/test';
  * visual-canvas.spec.ts:61) and `page.click()` on the rendered node
  * wrapper (raced with React Flow's mount-time onSelectionChange).
  *
- * The reliable path: drive selection via React Flow's `setNodes`
- * API directly through a `selectNodeViaRF(id)` test-hook helper.
- * That flips `selected: true` on the target node, RF fires
- * `onSelectionChange` naturally → Canvas.tsx's handler mirrors it
- * to our zustand store → the toolbar's effect sees the new
- * selection → rect is computed → toolbar appears. Matches the
- * production data flow exactly without the click-timing race.
+ * So selection is driven through the `selectNodeViaRF(id)` test-hook helper,
+ * which waits for React Flow to have the node and then writes the store, the
+ * owner of the canvas selection. Real clicks: `canvas-selection.spec.ts`.
  */
 
 test.describe('SelectionToolbar e2e', () => {
@@ -27,9 +23,7 @@ test.describe('SelectionToolbar e2e', () => {
 
   /**
    * Seed a single entity via the test hook, wait for it to render,
-   * then select it via React Flow's `setNodes` API. RF's
-   * `onSelectionChange` mirrors the selection back to our zustand
-   * store, the toolbar's effect re-runs, and the toolbar appears.
+   * then select it through the test hook; the toolbar appears.
    * Returns the entity id.
    */
   const seedAndSelectOne = async (page: import('@playwright/test').Page): Promise<string> => {
@@ -40,13 +34,10 @@ test.describe('SelectionToolbar e2e', () => {
     // Wait for the entity to render — this proves React Flow has
     // initialised and `getCanvasInstance()` returns a real instance.
     await page.waitForSelector(`.react-flow__node[data-id="${id}"]`);
-    // Drive selection via RF's setNodes. Returns false if RF isn't
-    // ready yet; retry up to ~1s.
+    // Returns false if RF isn't ready yet; retry.
     await page.waitForFunction((entityId) => window.__TP_TEST__!.selectNodeViaRF(entityId), id, {
       timeout: 5000,
     });
-    // Wait for our zustand store to mirror the selection (proves the
-    // production data flow ran end-to-end).
     await page.waitForFunction(() => {
       const sel = window.__TP_TEST__!.getSelection();
       return sel.kind === 'entities' && sel.ids.length === 1;

@@ -30,10 +30,8 @@ const GROUP_ORDER: ShortcutGroup[] = ['global', 'entity', 'group', 'canvas'];
  */
 const GESTURE_ORDER = [
   'marquee',
-  'splice',
   'connect',
   'altConnect',
-  'pin',
   'rename',
 ] as const satisfies readonly (keyof Messages['help']['gesture'])[];
 

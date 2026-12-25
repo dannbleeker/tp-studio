@@ -25,13 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // drifted silently before — a chunk added to one list and not the others
 // is invisible until a user is offline. Derive all three from this array
 // so that can't happen.
-const ON_DEMAND_VENDOR_CHUNKS = [
-  'jspdf',
-  'html2canvas',
-  'svg2pdf',
-  'pptxgen',
-  'MarkdownPreview',
-] as const;
+const ON_DEMAND_VENDOR_CHUNKS = ['jspdf', 'html2canvas', 'pptxgen', 'MarkdownPreview'] as const;
 
 const ON_DEMAND_VENDOR_GLOBS = ON_DEMAND_VENDOR_CHUNKS.map((name) => `assets/${name}*.js`);
 
@@ -256,8 +250,7 @@ export default defineConfig(({ command, mode }) => ({
         //
         // `json` is here for `offline-warmup.json` — the warm-up manifest
         // emitted by `offlineWarmupManifest()` above, which the app must be
-        // able to read while offline for the warm-up to ever re-run. It also
-        // picks up `stats.json` / `stats-history.json` (~28 KB together).
+        // able to read while offline for the warm-up to ever re-run.
         globPatterns: ['**/*.{js,css,html,svg,png,webp,ico,woff2,json}'],
         // A tripwire, not headroom. Session 136 raised this to 4 MiB to let
         // the book in, which meant the PDF tripling in size was silently
@@ -273,7 +266,7 @@ export default defineConfig(({ command, mode }) => ({
         // Session 114 — exclude the bundle-stats.html treemap emitted
         // by rollup-plugin-visualizer (~1.6 MB, dev-only artifact).
         // Session 132 / Tier 3 #31 — also exclude the PDF-export
-        // vendor trio. jspdf, html2canvas, and svg2pdf together add
+        // vendors. jspdf and html2canvas (plus svg2pdf until Session 225) added
         // up to ~672 KB raw (~220 KB gz) of bytes that 95% of users
         // never touch on first visit. They're lazy-loaded behind the
         // export menu and runtime-cached below so the first export
@@ -293,7 +286,14 @@ export default defineConfig(({ command, mode }) => ({
         // dialog chunks — CommandPalette, PatternLibrary, Walkthrough —
         // stay precached: core UX, a few KB each, so deferring them would
         // risk offline-first breakage for no meaningful bandwidth gain.)
-        globIgnores: ['bundle-stats.html', ...ON_DEMAND_VENDOR_GLOBS],
+        // `stats*.json` is left out so the dashboard shows today's numbers: precached,
+        // they stayed at whatever they were when the app was last updated.
+        globIgnores: [
+          'bundle-stats.html',
+          'stats.json',
+          'stats-history.json',
+          ...ON_DEMAND_VENDOR_GLOBS,
+        ],
         navigateFallback: '/index.html',
         // The SPA fallback must NOT swallow the standalone .html pages hosted
         // alongside the app shell (dashboard.html, user-guide.html, notices.html,
@@ -333,6 +333,13 @@ export default defineConfig(({ command, mode }) => ({
         // Vite, so a redeploy emits a new filename and the SW fetches
         // the new chunk on demand; the cached old one ages out.
         runtimeCaching: [
+          {
+            // Fresh when online, last seen when not. See `globIgnores`.
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /\/stats(-history)?\.json$/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'tp-studio-stats-v1', expiration: { maxEntries: 2 } },
+          },
           {
             // The book, in both formats. `.epub` joined `.pdf` here when the
             // pair came back out of the precache — without it the EPUB would

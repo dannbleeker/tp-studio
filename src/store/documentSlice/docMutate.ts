@@ -1,3 +1,4 @@
+import { withoutControlChars } from '@/domain/controlChars';
 import { computeRevisionDiff, isEmptyDiff } from '@/domain/revisions';
 import type { Edge, Entity, Patch, TPDocument } from '@/domain/types';
 import { persistDebounced } from '@/services/storage/persistDebounced';
@@ -59,8 +60,9 @@ type DocSetState = (partial: Partial<RootStore>) => void;
 export const makeApplyDocChange = (get: () => RootStore, set: DocSetState): ApplyDocChange => {
   return (mutator, opts = {}) => {
     const prev = currentDoc(get());
-    const next = mutator(prev);
-    if (next === prev) return;
+    const mutated = mutator(prev);
+    if (mutated === prev) return;
+    const next = withoutControlChars(mutated, prev);
     persistDebounced(next);
     // Batch 5.1 — content edits keep the same doc id, so `setActiveDoc`
     // replaces the ACTIVE tab's doc in place (refreshes `doc` +
@@ -227,3 +229,27 @@ export const prunedSpread = (
     ? { comments: pruned.comments }
     : {}),
 });
+
+/**
+ * While a group is hoisted only its members are on the canvas, so new cards join
+ * that group; outside it they would be created (and edited) unseen.
+ */
+export const inHoistedGroup = (
+  doc: TPDocument,
+  hoistedGroupId: string | null,
+  ids: readonly string[]
+): TPDocument => {
+  const group = hoistedGroupId === null ? undefined : doc.groups[hoistedGroupId];
+  if (!group) return doc;
+  return {
+    ...doc,
+    groups: {
+      ...doc.groups,
+      [group.id]: {
+        ...group,
+        memberIds: [...group.memberIds, ...ids],
+        updatedAt: Date.now(),
+      },
+    },
+  };
+};

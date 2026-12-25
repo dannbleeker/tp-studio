@@ -218,12 +218,14 @@ setStorageErrorListener((err) => {
     // Trim didn't help (no revisions to trim, or the trimmed write also
     // failed) — fall through to the generic toast so the user at least
     // knows their edits are in-memory only.
+    // Closing a tab only makes its tree the next thing the tier above may
+    // remove, so the advice has to put exporting first.
     const openTabs = readTabsManifest()?.tabOrder.length ?? 1;
     store.showToast(
       'error',
       openTabs > 1
-        ? 'Browser storage is full. Close some tabs to free space — each open tab keeps its own saved copy — or export a doc to a file.'
-        : "Browser storage is full and can't be freed automatically. Export to a file to free space."
+        ? 'Browser storage is full and your latest edits are not saved. Export your trees to files first, then close a tab: a closed tree is removed when room is needed.'
+        : "Browser storage is full and can't be freed automatically. Export to a file to keep your latest edits."
     );
     return;
   }

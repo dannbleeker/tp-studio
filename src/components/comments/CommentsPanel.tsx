@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/shallow';
 import { CLR_CATEGORIES, CLR_CATEGORY_LABELS, type ClrCategory } from '@/domain/clrCategory';
 import type { Comment, CommentAnchor } from '@/domain/types';
 import { getCanvasInstance } from '@/services/canvasRef';
+import { jumpToEntity } from '@/services/jumpToEntity';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
 import { Button } from '../ui/Button';
@@ -32,7 +33,6 @@ export function CommentsPanel() {
     editComment,
     deleteComment,
     resolveComment,
-    selectEntity,
     selectEdge,
     authorName,
     setAuthorName,
@@ -50,7 +50,6 @@ export function CommentsPanel() {
       editComment: s.editComment,
       deleteComment: s.deleteComment,
       resolveComment: s.resolveComment,
-      selectEntity: s.selectEntity,
       selectEdge: s.selectEdge,
       authorName: s.commentAuthorName,
       setAuthorName: s.setCommentAuthorName,
@@ -69,6 +68,10 @@ export function CommentsPanel() {
   // Only surface the CLR filter once at least one comment carries a category,
   // so it doesn't clutter the panel on docs that don't use the protocol.
   const hasClrTags = useMemo(() => Object.values(comments).some((c) => c.clrCategory), [comments]);
+
+  // The dropdown goes away with the last tagged comment, so a category picked
+  // before that must stop filtering or the threads could never be shown again.
+  const activeClr = hasClrTags ? clrFilter : 'all';
 
   // Split into top-level threads + a parent→replies index. Replies read
   // oldest-first (conversation order); threads newest-first (recent
@@ -106,9 +109,9 @@ export function CommentsPanel() {
             : filter === 'resolved'
               ? c.resolved === true
               : c.resolved !== true) &&
-          (clrFilter === 'all' || c.clrCategory === clrFilter)
+          (activeClr === 'all' || c.clrCategory === activeClr)
       ),
-    [threads, filter, clrFilter]
+    [threads, filter, activeClr]
   );
 
   // A pending "point" anchor (pane → Add comment here) wins over the
@@ -123,18 +126,7 @@ export function CommentsPanel() {
 
   const jumpToAnchor = (anchor: CommentAnchor) => {
     if (anchor.kind === 'entity') {
-      selectEntity(anchor.entityId);
-      const inst = getCanvasInstance();
-      const node = inst?.getNode(anchor.entityId);
-      if (node && inst) {
-        // Center after a frame so the selection re-render lands first.
-        window.requestAnimationFrame(() => {
-          inst.setCenter(node.position.x + 140, node.position.y + 40, {
-            zoom: inst.getZoom(),
-            duration: 250,
-          });
-        });
-      }
+      jumpToEntity(anchor.entityId);
     } else if (anchor.kind === 'edge') {
       selectEdge(anchor.edgeId);
       const edge = doc.edges[anchor.edgeId];
@@ -276,9 +268,11 @@ export function CommentsPanel() {
             <p className="px-4 py-6 text-center text-neutral-500 text-xs dark:text-neutral-400">
               {threads.length === 0
                 ? 'No comments yet. Select an entity or edge and write one above — or comment on the whole diagram.'
-                : filter === 'open'
-                  ? 'No open comments. Everything here has been resolved.'
-                  : 'No resolved comments yet.'}
+                : activeClr !== 'all'
+                  ? 'No comments match this filter.'
+                  : filter === 'open'
+                    ? 'No open comments. Everything here has been resolved.'
+                    : 'No resolved comments yet.'}
             </p>
           ) : (
             <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">

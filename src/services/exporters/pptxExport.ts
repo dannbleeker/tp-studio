@@ -2,13 +2,13 @@ import type { Node } from '@xyflow/react';
 import type PptxGenJSDefault from 'pptxgenjs';
 import { findCoreDrivers } from '@/domain/coreDriver';
 import { resolveEntityTypeMeta } from '@/domain/entityTypeMeta';
-import { entitiesOfType } from '@/domain/graph';
+import { entitiesOfBuiltin } from '@/domain/graph';
 import { METHOD_BY_DIAGRAM } from '@/domain/methodChecklist';
 import { buildReasoningSentences } from '@/domain/reasoningExport';
 import type { TPDocument } from '@/domain/types';
 import type { CausalityLabel } from '@/store/uiSlice/types';
 import { capturePngDataUrl } from './image';
-import { slug } from './shared';
+import { pngBlob, slug } from './shared';
 
 /**
  * Session 134 — PowerPoint deck export (closes major gap #10 from the
@@ -102,13 +102,77 @@ export const computeCanvasBands = (imgW: number, imgH: number): CanvasBand[] => 
   if (imgW <= 0 || imgH <= 0) return single;
   const fullH = CANVAS_IMG_W * (imgH / imgW); // height if displayed at full slide width
   const bandCount = Math.ceil(fullH / CANVAS_IMG_H);
-  if (bandCount <= 1) return single;
+  if (bandCount <= 1 || bandCount > MAX_CANVAS_BANDS) return single;
   const bands: CanvasBand[] = [];
   for (let k = 0; k < bandCount; k++) {
     const y = k * CANVAS_IMG_H;
     bands.push({ crop: true, y, h: Math.min(CANVAS_IMG_H, fullH - y) });
   }
   return bands;
+};
+
+/** Past this many slides the cards on each are unreadable specks anyway (a chain
+ *  of hundreds hits the browser's canvas limit), so show the whole picture once. */
+const MAX_CANVAS_BANDS = 40;
+
+/**
+ * Cut the capture into one PNG per band. Without this every slide carried the
+ * whole picture and only cropped the view, and pptxgenjs stores each copy: a tall
+ * diagram grew the file by its full size per slide. Returns null where the
+ * browser can't cut images; the caller then falls back to the crop.
+ */
+const cutBands = async (
+  dataUrl: string,
+  dims: { width: number; height: number },
+  bands: readonly CanvasBand[]
+): Promise<string[] | null> => {
+  if (typeof createImageBitmap !== 'function') return null;
+  const picture = await createImageBitmap(pngBlob(dataUrl));
+  const pxPerInch = dims.width / CANVAS_IMG_W;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const parts = bands.map((band) => {
+    const height = Math.max(1, Math.round(band.h * pxPerInch));
+    canvas.width = dims.width;
+    canvas.height = height;
+    ctx.drawImage(picture, 0, -Math.round(band.y * pxPerInch));
+    return canvas.toDataURL('image/png');
+  });
+  picture.close();
+  return parts;
+};
+
+/** Cover title size: the box is fixed and PowerPoint doesn't shrink text on open. */
+export const coverTitle = (title: string): { text: string; fontSize: number } => {
+  const text = title.length > 220 ? `${title.slice(0, 219).trimEnd()}…` : title;
+  const fontSize = text.length <= 36 ? 32 : text.length <= 70 ? 24 : text.length <= 120 ? 18 : 14;
+  return { text, fontSize };
+};
+
+const EMU_PER_INCH = 914400;
+/** pptxgenjs reads a number below 100 as inches and anything else as EMU. The
+ *  full-width height of a tall diagram passes 100 in, so speak EMU throughout. */
+const emu = (inches: number): number => Math.round(inches * EMU_PER_INCH);
+
+/**
+ * `addImage` geometry for one diagram slide. With `sizing`, pptxgenjs treats the
+ * outer `w`/`h` as the SOURCE picture's size and derives the crop from it, so
+ * they must carry the PNG's aspect ratio — passing the slide box stretches the
+ * diagram. The placed shape takes `sizing`'s box.
+ */
+const canvasImagePlacement = (band: CanvasBand, dims: { width: number; height: number } | null) => {
+  const aspect = dims ? dims.height / dims.width : CANVAS_IMG_H / CANVAS_IMG_W;
+  const box = { w: emu(CANVAS_IMG_W), h: emu(band.h) };
+  return {
+    x: CANVAS_IMG_X,
+    y: CANVAS_IMG_Y,
+    w: box.w,
+    h: emu(CANVAS_IMG_W * aspect),
+    sizing: band.crop
+      ? { type: 'crop' as const, ...box, x: 0, y: emu(band.y) }
+      : { type: 'contain' as const, ...box },
+  };
 };
 
 /**
@@ -184,12 +248,13 @@ export const exportPPTX = async (
       bold: true,
       charSpacing: 4,
     });
-    slide.addText(doc.title || 'Untitled diagram', {
+    const cover = coverTitle(doc.title || 'Untitled diagram');
+    slide.addText(cover.text, {
       x: 0.5,
       y: 2.4,
       w: 3.5,
       h: 2.2,
-      fontSize: 32,
+      fontSize: cover.fontSize,
       fontFace: FONT_FACE,
       color: WHITE,
       bold: true,
@@ -304,35 +369,26 @@ export const exportPPTX = async (
       // entry); a tall one tiles into N vertical crop bands so it stays
       // readable instead of shrinking to a stamp.
       const bands = dims ? computeCanvasBands(dims.width, dims.height) : computeCanvasBands(0, 0);
+      const parts =
+        dims && bands.length > 1 ? await cutBands(dataUrl, dims, bands).catch(() => null) : null;
       bands.forEach((band, i) => {
         const slide = pptx.addSlide();
         addSlideTitle(
           slide,
           bands.length > 1 ? `The diagram (${i + 1} / ${bands.length})` : 'The diagram'
         );
-        if (!band.crop) {
-          // Fits legibly — auto-scaled into the 12.13 × 5.4 box, aspect kept.
-          slide.addImage({
-            data: dataUrl,
-            x: CANVAS_IMG_X,
-            y: CANVAS_IMG_Y,
-            w: CANVAS_IMG_W,
-            h: CANVAS_IMG_H,
-            sizing: { type: 'contain', w: CANVAS_IMG_W, h: CANVAS_IMG_H },
-          });
-        } else {
-          // Show this band at full slide width by cropping the full-width image
-          // to a `band.h`-tall window starting at `band.y` (inches into the
-          // full-width-scaled image).
-          slide.addImage({
-            data: dataUrl,
-            x: CANVAS_IMG_X,
-            y: CANVAS_IMG_Y,
-            w: CANVAS_IMG_W,
-            h: band.h,
-            sizing: { type: 'crop', w: CANVAS_IMG_W, h: band.h, x: 0, y: band.y },
-          });
-        }
+        const part = parts?.[i];
+        slide.addImage(
+          part
+            ? {
+                data: part,
+                x: CANVAS_IMG_X,
+                y: CANVAS_IMG_Y,
+                w: emu(CANVAS_IMG_W),
+                h: emu(band.h),
+              }
+            : { data: dataUrl, ...canvasImagePlacement(band, dims) }
+        );
       });
     }
   } catch {
@@ -344,9 +400,9 @@ export const exportPPTX = async (
   if (doc.diagramType === 'ec') {
     const slide = pptx.addSlide();
     addSlideTitle(slide, 'The conflict');
-    const wants = entitiesOfType(doc, 'want');
-    const needs = entitiesOfType(doc, 'need');
-    const goal = entitiesOfType(doc, 'goal')[0];
+    const wants = entitiesOfBuiltin(doc, 'want');
+    const needs = entitiesOfBuiltin(doc, 'need');
+    const goal = entitiesOfBuiltin(doc, 'goal')[0];
 
     const lines: string[] = [];
     if (goal?.title) lines.push(`Common goal: ${goal.title}`);

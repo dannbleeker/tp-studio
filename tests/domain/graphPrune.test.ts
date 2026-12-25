@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pruneSingletonJunctors } from '@/domain/graph';
+import { pruneDanglingEdges, pruneSingletonJunctors } from '@/domain/graph';
 import type { Edge } from '@/domain/types';
 
 /**
@@ -60,5 +60,11 @@ describe('pruneSingletonJunctors', () => {
   it('returns the same reference when there are no junctor groups', () => {
     const edges = { e1: edge('e1', 'A', 'B') };
     expect(pruneSingletonJunctors(edges)).toBe(edges);
+  });
+});
+
+describe('pruneDanglingEdges — prototype keys', () => {
+  it('drops an edge whose endpoint only exists on Object.prototype', () => {
+    expect(pruneDanglingEdges({ e: edge('e', 'toString', 'constructor') }, {})).toEqual({});
   });
 });

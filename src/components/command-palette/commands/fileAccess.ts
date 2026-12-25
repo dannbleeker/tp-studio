@@ -48,7 +48,7 @@ const pickSaveAndLink = async (s: DocumentStore): Promise<void> => {
     s.showToast('info', 'Save cancelled.');
     return;
   }
-  await linkFile(doc.id, result.handle);
+  await linkFile(doc.id, result.handle, doc.updatedAt);
   s.showToast('success', `Saved to ${result.handle.name}.`);
 };
 
@@ -116,7 +116,7 @@ export const fileAccessCommands: Command[] = [
       }
       s.openDocInTab(doc);
       // Remember the source file so "Save to file" writes straight back to it.
-      await linkFile(doc.id, opened.handle).catch(() => undefined);
+      await linkFile(doc.id, opened.handle, doc.updatedAt).catch(() => undefined);
       fitViewAfterLoad();
     },
   }),

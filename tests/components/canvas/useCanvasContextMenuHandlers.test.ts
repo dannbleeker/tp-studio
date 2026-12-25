@@ -58,4 +58,29 @@ describe('useCanvasContextMenuHandlers — onPaneContextMenu', () => {
     expect(s().selection).toEqual({ kind: 'entities', ids: [a.id] }); // unchanged
     expect(s().contextMenu).toMatchObject({ open: true, target: { kind: 'pane' } });
   });
+
+  it('leaves the menu a node or edge just opened (right-button release on macOS / Linux)', () => {
+    const a = seedEntity('A');
+    const h = handlers();
+    h.onNodeContextMenu(evt(5, 6), nodeArg(a.id));
+    // Released on the card itself, or on the menu that just opened under the pointer.
+    for (const className of ['react-flow__node', 'the-menu']) {
+      const target = document.createElement('div');
+      target.className = className;
+      h.onPaneContextMenu({ ...evt(5, 6), target });
+      expect(s().contextMenu).toMatchObject({ target: { kind: 'entity', id: a.id } });
+    }
+  });
+
+  it('selects a group as a group, never as an entity', () => {
+    const a = seedEntity('A');
+    const g = s().createGroupFromSelection([a.id], { title: 'G' });
+    if (!g) throw new Error('setup');
+    handlers().onNodeContextMenu(evt(5, 6), {
+      ...nodeArg(g.id),
+      type: 'tpGroup',
+    } as unknown as AnyTPNode);
+    expect(s().selection).toEqual({ kind: 'groups', ids: [g.id] });
+    expect(s().contextMenu.open).toBe(false);
+  });
 });

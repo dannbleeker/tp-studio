@@ -65,3 +65,23 @@ export const isSafeCssColor = (color: string): boolean => {
   if (v.length === 0) return false;
   return HEX_RE.test(v) || COLOR_FN_RE.test(v) || NAMED_COLORS.has(v);
 };
+
+/**
+ * `#rrggbb` for a short hex, six-digit hex or numeric `rgb()` / `rgba()` colour
+ * (alpha dropped); `undefined` for the rest. For the export formats that don't
+ * read CSS colours.
+ */
+export const cssColorToHex = (color: string): string | undefined => {
+  const c = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c);
+  if (short)
+    return `#${short
+      .slice(1)
+      .map((d) => d + d)
+      .join('')}`;
+  const rgb = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*(?:[,/][\s\d.%]*)?\)$/i.exec(c);
+  if (!rgb) return undefined;
+  const byte = (n: string) => Math.min(Number(n), 255).toString(16).padStart(2, '0');
+  return `#${rgb.slice(1).map(byte).join('')}`;
+};

@@ -1,3 +1,4 @@
+import { isOfBuiltin } from '@/domain/entityPalettes';
 import { incomingEdges, outgoingEdges, structuralEntities } from '@/domain/graph';
 import type { Edge, Entity, TPDocument } from '@/domain/types';
 import { csvRow, slug, triggerDownload } from './shared';
@@ -143,7 +144,7 @@ export const orderedIntermediateObjectives = (doc: TPDocument): Entity[] => {
     }
   }
 
-  return order.filter((e) => e.type === 'intermediateObjective');
+  return order.filter((e) => isOfBuiltin(e.type, 'intermediateObjective', doc.customEntityClasses));
 };
 
 const overcomesFor = (doc: TPDocument, io: Entity): string => {
@@ -151,7 +152,10 @@ const overcomesFor = (doc: TPDocument, io: Entity): string => {
   // matching the "(untitled objective)" treatment of the primary cell.
   const titles = outgoingEdges(doc, io.id)
     .map((e) => doc.entities[e.targetId])
-    .filter((t): t is Entity => t?.type === 'obstacle')
+    .filter(
+      (t): t is Entity =>
+        t !== undefined && isOfBuiltin(t.type, 'obstacle', doc.customEntityClasses)
+    )
     .map((t) => t.title.trim() || '(untitled obstacle)');
   return titles.length > 0 ? titles.join('; ') : '(no obstacle linked)';
 };
@@ -160,7 +164,9 @@ const dependsOnFor = (doc: TPDocument, io: Entity): string => {
   const titles = incomingEdges(doc, io.id)
     .map((e) => doc.entities[e.sourceId])
     .filter(
-      (sourceEntity): sourceEntity is Entity => sourceEntity?.type === 'intermediateObjective'
+      (sourceEntity): sourceEntity is Entity =>
+        sourceEntity !== undefined &&
+        isOfBuiltin(sourceEntity.type, 'intermediateObjective', doc.customEntityClasses)
     )
     .map((sourceEntity) => sourceEntity.title.trim() || '(untitled objective)');
   return titles.length > 0 ? titles.join('; ') : '(none)';

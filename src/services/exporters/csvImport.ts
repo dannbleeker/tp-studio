@@ -1,6 +1,9 @@
+import { createEdge, createEntity, defaultEdgeKind } from '@/domain/factory';
 import { isEntityType } from '@/domain/guards';
-import type { EntityType } from '@/domain/types';
+import type { Edge, Entity, EntityType } from '@/domain/types';
 import { useDocumentStore } from '@/store';
+import { currentDoc } from '@/store/selectors';
+import { addBatch } from '../editActiveDoc';
 import { pickFile } from '../exporters/picker';
 import { CSV_FORMULA_GUARD, CSV_FORMULA_LEAD } from '../exporters/shared';
 
@@ -15,6 +18,8 @@ import { CSV_FORMULA_GUARD, CSV_FORMULA_LEAD } from '../exporters/shared';
  * - `description` (optional)
  * - `parent_title` (optional) — connects this row as a child of the
  *   row whose title matches. Resolves within the same import only.
+ * - `kind` (optional) — `edge` and `group` rows are skipped, so the app's own
+ *   CSV export can be fed back in (entities only).
  *
  * Returns `{ entities, edges }` when successful, `{ errors }` otherwise.
  * Errors carry 1-based line numbers so toasts can point at the offending row.
@@ -31,14 +36,14 @@ export type CsvRow = {
  * Undo the exporters' formula-injection guard. They prefix `'` to any cell
  * starting with `= + - @` or a tab so spreadsheets treat it as literal text;
  * stripping it here keeps TP Studio's own CSV round-trip exact. A cell the user
- * genuinely began with `'` is unaffected — the guard is only removed when what
- * follows is a lead character the exporter would have guarded.
+ * genuinely began with `'` keeps it: the exporter guards `'=x` as `''=x`, and
+ * the guard is only removed when a lead character follows the quotes.
  */
 const unguard = (raw: string | undefined): string => {
   const trimmed = raw?.trim() ?? '';
   if (!trimmed.startsWith(CSV_FORMULA_GUARD)) return trimmed;
   const rest = trimmed.slice(CSV_FORMULA_GUARD.length);
-  return CSV_FORMULA_LEAD.test(rest) ? rest : trimmed;
+  return CSV_FORMULA_LEAD.test(rest.replace(/^'+/, '')) ? rest : trimmed;
 };
 
 export type CsvParseResult =
@@ -126,6 +131,8 @@ export const parseEntitiesCsv = (text: string): CsvParseResult => {
     type: header.indexOf('type'),
     description: header.indexOf('description'),
     parentTitle: header.indexOf('parent_title'),
+    // Present in `exportToCsv` files, whose edge and group rows aren't entities.
+    kind: header.indexOf('kind'),
   };
   const missing: string[] = [];
   if (idx.title === -1) missing.push('title');
@@ -148,12 +155,15 @@ export const parseEntitiesCsv = (text: string): CsvParseResult => {
     const rec = records[i]!;
     if (isBlankRecord(rec)) continue; // skip blank lines between rows
     const cells = rec.cells;
+    const kind = idx.kind !== -1 ? (cells[idx.kind]?.toLowerCase() ?? '') : '';
+    if (kind === 'edge' || kind === 'group') continue;
     const title = unguard(cells[idx.title]);
     const type = cells[idx.type]?.trim() ?? '';
     const description = idx.description !== -1 ? unguard(cells[idx.description]) : undefined;
     const parentTitle = idx.parentTitle !== -1 ? unguard(cells[idx.parentTitle]) : undefined;
     const lineNo = rec.line;
-    if (!title) {
+    // Our own export (it has a `kind` column) may hold cards not yet titled.
+    if (!title && kind !== 'entity') {
       errors.push({ line: lineNo, message: 'Empty title.' });
       continue;
     }
@@ -181,7 +191,7 @@ export const applyCsvRows = (
   rows: CsvRow[]
 ): { entities: number; edges: number; ambiguousParents: number } => {
   if (rows.length === 0) return { entities: 0, edges: 0, ambiguousParents: 0 };
-  const state = useDocumentStore.getState();
+  const doc = currentDoc(useDocumentStore.getState());
   // Each row's OWN id, positionally. `parent_title` still resolves by title
   // (that is the format's contract), but a row's own identity must not: keying
   // both by title meant a repeated title overwrote the map entry, so the second
@@ -196,15 +206,23 @@ export const applyCsvRows = (
    *  is genuinely ambiguous, so it is reported rather than guessed at. */
   const ambiguousTitles = new Set<string>();
 
+  const entities: Entity[] = [];
   for (const row of rows) {
-    const entity = state.addEntity({ type: row.type, title: row.title });
-    if (row.description) state.updateEntity(entity.id, { description: row.description });
+    const entity: Entity = {
+      ...createEntity({
+        type: row.type,
+        title: row.title,
+        annotationNumber: doc.nextAnnotationNumber + entities.length,
+      }),
+      ...(row.description ? { description: row.description } : {}),
+    };
+    entities.push(entity);
     idByRow.push(entity.id);
     if (idByTitle.has(row.title)) ambiguousTitles.add(row.title);
     else idByTitle.set(row.title, entity.id);
   }
 
-  let edges = 0;
+  const edges: Edge[] = [];
   let ambiguousParents = 0;
   for (const [i, row] of rows.entries()) {
     if (!row.parentTitle) continue;
@@ -214,14 +232,20 @@ export const applyCsvRows = (
     }
     const parentId = idByTitle.get(row.parentTitle);
     const childId = idByRow[i];
-    if (parentId && childId) {
-      const e = state.connect(parentId, childId);
-      if (e) edges += 1;
+    // A row naming itself as its parent gets no link.
+    if (parentId && childId && parentId !== childId) {
+      edges.push(
+        createEdge({
+          sourceId: parentId,
+          targetId: childId,
+          kind: defaultEdgeKind(doc.diagramType),
+        })
+      );
     }
   }
 
-  state.selectEntities(idByRow);
-  return { entities: rows.length, edges, ambiguousParents };
+  addBatch(entities, edges);
+  return { entities: rows.length, edges: edges.length, ambiguousParents };
 };
 
 /**

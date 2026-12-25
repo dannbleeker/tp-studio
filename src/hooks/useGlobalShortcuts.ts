@@ -15,7 +15,9 @@ import { saveToLinkedFile } from '@/services/saveToLinkedFile';
 import { flushPersist } from '@/services/storage/persistDebounced';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
-import { isEditableTarget, isInteractiveTarget } from './keyboardUtils';
+import { hasEscapeLayer } from './escapeLayers';
+import { isEditableTarget, isImeComposing, isInteractiveTarget } from './keyboardUtils';
+import { isDialogOpen, isDocumentKeyboardBlocked } from './useCanvasInteractionState';
 
 /**
  * Selection-agnostic global keyboard shortcuts. Everything that does not
@@ -58,6 +60,19 @@ export function useGlobalShortcuts() {
       // `inField` (text-only) so undo / redo / copy / save still fire while a
       // control has focus; `Escape` stays global on purpose.
       const onControl = inField || isInteractiveTarget(e.target);
+      // The shortcuts that act on the document check this first.
+      const blocked = isDocumentKeyboardBlocked(useDocumentStore.getState(), e.target);
+
+      // These open a surface of their own. Over a dialog it would mount underneath,
+      // invisible but live.
+      if (
+        cmdOrCtrl &&
+        ['k', 'e', 'f', ','].includes(e.key.toLowerCase()) &&
+        isDialogOpen(useDocumentStore.getState())
+      ) {
+        e.preventDefault();
+        return;
+      }
 
       // reg: palette
       // Cmd/Ctrl+K — palette (works anywhere)
@@ -74,14 +89,18 @@ export function useGlobalShortcuts() {
       // browser tab the palette commands are the portable path.
       if (cmdOrCtrl && !e.altKey && isStandalonePWA()) {
         const k = e.key.toLowerCase();
+        // An open dialog belongs to the tab it was opened on.
+        const dialogOpen = isDialogOpen(useDocumentStore.getState());
         if (k === 't' && !e.shiftKey) {
           e.preventDefault();
+          if (dialogOpen) return;
           if (!guardWriteOrToast()) return;
           useDocumentStore.getState().openTab(createDocument('crt'));
           return;
         }
         if (k === 'w' && !e.shiftKey) {
           e.preventDefault();
+          if (blocked) return;
           const st = useDocumentStore.getState();
           st.closeTab(st.activeDocId);
           return;
@@ -89,6 +108,7 @@ export function useGlobalShortcuts() {
         // Cmd/Ctrl+1–9 — jump to the Nth tab; 9 = last tab (browser convention).
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
+          if (dialogOpen) return;
           const st = useDocumentStore.getState();
           const order = st.tabOrder;
           const target = e.key === '9' ? order[order.length - 1] : order[Number(e.key) - 1];
@@ -102,7 +122,7 @@ export function useGlobalShortcuts() {
       // Cmd/Ctrl+Shift+S — swap two selected entities (mnemonic from PRD).
       if (cmdOrCtrl && e.key.toLowerCase() === 's') {
         if (e.shiftKey) {
-          if (inField) return;
+          if (inField || blocked) return;
           e.preventDefault();
           if (!guardWriteOrToast()) return;
           const state = useDocumentStore.getState();
@@ -162,13 +182,21 @@ export function useGlobalShortcuts() {
       // ergonomic loss (vs. a forced-show flag) is small.
       if (cmdOrCtrl && e.key === '\\') {
         e.preventDefault();
+        if (blocked) return;
         clearSelection();
         return;
       }
 
       // reg: quick-capture
       // E (bare) — Quick Capture (FL-QC1). Skip when typing or modifier'd.
-      if (!cmdOrCtrl && !e.shiftKey && !e.altKey && !onControl && e.key.toLowerCase() === 'e') {
+      if (
+        !cmdOrCtrl &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !onControl &&
+        !blocked &&
+        e.key.toLowerCase() === 'e'
+      ) {
         e.preventDefault();
         if (!guardWriteOrToast()) return;
         useDocumentStore.getState().openQuickCapture();
@@ -179,7 +207,7 @@ export function useGlobalShortcuts() {
       // Zoom shortcuts (FL-DI1). Only fire outside text fields so the OS
       // browser zoom (Cmd+- / Cmd+=) still works while typing.
       const inst = getCanvasInstance();
-      if (!onControl && cmdOrCtrl === false && inst) {
+      if (!onControl && !blocked && cmdOrCtrl === false && inst) {
         if (e.key === '+' || e.key === '=') {
           e.preventDefault();
           inst.zoomIn();
@@ -199,7 +227,10 @@ export function useGlobalShortcuts() {
 
       // reg: copy-cut-paste
       // Cut / Copy / Paste — entity multi-selection within-document clipboard.
-      if (cmdOrCtrl && !inField && e.key.toLowerCase() === 'c') {
+      // Highlighted page text belongs to the browser's own copy / cut.
+      const textSelected = window.getSelection()?.isCollapsed === false;
+      const onDoc = cmdOrCtrl && !inField && !blocked;
+      if (onDoc && !textSelected && e.key.toLowerCase() === 'c') {
         const n = copySelection();
         if (n > 0) {
           e.preventDefault();
@@ -207,7 +238,7 @@ export function useGlobalShortcuts() {
         }
         return;
       }
-      if (cmdOrCtrl && !inField && e.key.toLowerCase() === 'x') {
+      if (onDoc && !textSelected && e.key.toLowerCase() === 'x') {
         if (!guardWriteOrToast()) return;
         const n = cutSelection();
         if (n > 0) {
@@ -216,7 +247,7 @@ export function useGlobalShortcuts() {
         }
         return;
       }
-      if (cmdOrCtrl && !inField && e.key.toLowerCase() === 'v') {
+      if (onDoc && e.key.toLowerCase() === 'v') {
         if (!guardWriteOrToast()) return;
         const result = pasteClipboard();
         if (result.ok) {
@@ -230,7 +261,7 @@ export function useGlobalShortcuts() {
       // Cmd/Ctrl+D — duplicate the entity selection in place (no clipboard
       // write, so it never clobbers what was copied). Always preventDefault so
       // the browser's "bookmark this page" dialog can't fire over the canvas.
-      if (cmdOrCtrl && !inField && e.key.toLowerCase() === 'd') {
+      if (onDoc && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         if (!guardWriteOrToast()) return;
         const r = duplicateSelection();
@@ -244,7 +275,7 @@ export function useGlobalShortcuts() {
       // Cmd/Ctrl+A — select every entity in the active document (the gateway to
       // the MultiInspector's bulk operations). Skipped while typing so the
       // native "select all text" still works in fields.
-      if (cmdOrCtrl && !inField && e.key.toLowerCase() === 'a') {
+      if (onDoc && e.key.toLowerCase() === 'a') {
         const st = useDocumentStore.getState();
         const ids = Object.keys(currentDoc(st).entities);
         if (ids.length > 0) {
@@ -271,29 +302,44 @@ export function useGlobalShortcuts() {
       // open.
       //
       // Priority order (topmost first):
-      //   confirmDialog (synchronously blocking) →
-      //   quickCapture → diagramPicker → exportPicker →
+      //   confirmDialog (synchronously blocking) → prompt → any mounted
+      //   escape layer (dialogs / menus, which dismiss themselves) →
+      //   contextMenu → quickCapture → diagramPicker → exportPicker →
       //   printPreview → docSettings → settings → search → about → help →
-      //   palette → sideBySide compare → visual-diff compare → comments →
-      //   history → editing (let the textarea cancel its own edit) → hoist →
-      //   clearSelection.
+      //   palette → sideBySide compare → visual-diff compare → speculation →
+      //   comments → history → walkthrough → editing (let the textarea cancel
+      //   its own edit) → pending edge → edge join → hoist → clearSelection.
       //
       // Session 111 — `about` inserted just above `help` since the Help
       // dialog's footer link closes Help and opens About; if both
       // somehow ended up open the About dialog is the topmost and
       // should peel back first.
       if (e.key === 'Escape') {
+        // A field, popup or layer nearer the key already peeled its layer.
+        if (e.defaultPrevented) return;
+        // Claim the press so later window listeners don't peel a second one.
+        const consume = () => e.preventDefault();
         const state = useDocumentStore.getState();
         // Synchronous confirm-dialog: resolve as 'cancel' so the
         // Promise the caller is awaiting settles, then return.
         if (state.confirmDialog !== null) {
+          consume();
           state.resolveConfirm(false);
           return;
         }
         // Prompt dialog is synchronously blocking like confirm — Esc cancels it
         // (resolve null) before anything else in the cascade.
         if (state.promptDialog !== null) {
+          consume();
           state.resolvePrompt(null);
+          return;
+        }
+        if (hasEscapeLayer()) return;
+        // An IME cancelling its candidate is not a dismissal.
+        if (isImeComposing(e)) return;
+        consume();
+        if (state.contextMenu.open) {
+          state.closeContextMenu();
           return;
         }
         if (state.quickCaptureOpen) {
@@ -344,6 +390,10 @@ export function useGlobalShortcuts() {
           state.closeCompare();
           return;
         }
+        if (state.speculationOverlay !== null) {
+          state.revertSpeculation();
+          return;
+        }
         if (state.commentsPanelOpen) {
           state.closeCommentsPanel();
           return;
@@ -392,7 +442,7 @@ export function useGlobalShortcuts() {
       // reg: undo / redo
       // Cmd/Ctrl+Z — undo / Cmd/Ctrl+Shift+Z — redo (skip when typing)
       if (cmdOrCtrl && e.key.toLowerCase() === 'z') {
-        if (inField) return;
+        if (inField || blocked) return;
         e.preventDefault();
         if (!guardWriteOrToast()) return;
         if (e.shiftKey) redo();
