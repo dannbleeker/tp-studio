@@ -82,9 +82,9 @@ describe('useCardDrag — when a card can be dragged', () => {
     expect(result.current.nodesDraggable).toBe(true);
   });
 
-  it('a space typed in a field is not a pan', () => {
+  it.each(['textarea', 'select'])('Space in a %s is not a pan', (tag) => {
     const { result } = setup('freeform');
-    const field = document.body.appendChild(document.createElement('textarea'));
+    const field = document.body.appendChild(document.createElement(tag));
     press('keydown', { code: 'Space', key: ' ' }, field);
     field.remove();
     expect(result.current.spaceHeld).toBe(false);

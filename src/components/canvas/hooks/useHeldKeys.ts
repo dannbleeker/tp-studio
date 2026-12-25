@@ -15,7 +15,8 @@ export const useHeldKeys = (): { alt: boolean; space: boolean } => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const down = e.type === 'keydown';
-      const typing = isEditableTarget(e.target);
+      // Space opens a drop-down list, which then swallows the release.
+      const typing = isEditableTarget(e.target) || e.target instanceof HTMLSelectElement;
       setAlt(e.altKey);
       // Windows browsers would put the focus in their menu.
       if (down && e.key === 'Alt' && !typing) e.preventDefault();
