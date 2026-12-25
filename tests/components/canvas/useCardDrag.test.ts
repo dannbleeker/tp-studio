@@ -70,6 +70,16 @@ describe('useCardDrag — when a card can be dragged', () => {
     expect(result.current.nodesDraggable).toBe(false);
   });
 
+  it('not with Space held, which pans from anywhere', () => {
+    const { result } = setup('freeform');
+    const press = (type: string) =>
+      act(() => void document.dispatchEvent(new KeyboardEvent(type, { code: 'Space', key: ' ' })));
+    press('keydown');
+    expect(result.current.nodesDraggable).toBe(false);
+    press('keyup');
+    expect(result.current.nodesDraggable).toBe(true);
+  });
+
   it('stays on when Alt is let go halfway', () => {
     const { result, c } = setup('crt');
     act(() => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' })));

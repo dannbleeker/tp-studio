@@ -57,9 +57,9 @@ const hasLayoutOverride = (cfg: LayoutConfig | undefined): boolean =>
 /**
  * Session 121 — Layout tab extracted from `SettingsDialog`. Block A
  * (Session 47) introduced these knobs; the Layout section is only
- * meaningful for auto-layout diagrams. EC and freeform ignore dagre
- * entirely (positions live on entities); showing the knobs there would
- * mislead the user, so the tab renders an explanatory note instead.
+ * meaningful for auto-layout diagrams. EC ignores dagre entirely
+ * (positions live on entities); showing the knobs there would mislead
+ * the user, so the tab renders an explanatory note instead.
  */
 export function LayoutTab() {
   const t = useT();

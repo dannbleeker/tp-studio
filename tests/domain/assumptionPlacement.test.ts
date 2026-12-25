@@ -119,6 +119,23 @@ describe('placeAssumptionsNearEdges', () => {
     expect(centreX).toBeLessThan(130);
   });
 
+  it('keeps its side when an unrelated card is moved by hand', () => {
+    const doc = mkDoc(
+      {
+        s: { type: 'rootCause' },
+        t: { type: 'effect' },
+        far: { type: 'effect' },
+        a: { type: 'assumption' },
+      },
+      { e1: { sourceId: 's', targetId: 't', assumptionIds: ['a'] } }
+    );
+    const automatic = { s: { x: 0, y: 0 }, t: { x: 0, y: 400 }, far: { x: 600, y: 200 } };
+    const moved = { ...automatic, far: { x: -900, y: 200 } };
+    expect(placeAssumptionsNearEdges(doc, moved, SIZE, automatic)).toEqual(
+      placeAssumptionsNearEdges(doc, automatic, SIZE)
+    );
+  });
+
   it('skips an assumption whose anchor endpoint is missing from the layout', () => {
     const doc = mkDoc(
       { s: { type: 'rootCause' }, t: { type: 'effect' }, a: { type: 'assumption' } },

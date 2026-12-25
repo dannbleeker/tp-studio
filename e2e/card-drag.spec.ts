@@ -154,7 +154,9 @@ test.describe('dragging cards', () => {
     await expect.poll(() => edges(page)).toBe(3);
   });
 
-  test('a right-button drag that starts on a card still pans the canvas', async ({ page }) => {
+  test('a right-button or Space drag that starts on a card still pans the canvas', async ({
+    page,
+  }) => {
     const { a, loose } = await seed(page, 'freeform');
     const [pa, pl] = [await centreOf(page, a), await centreOf(page, loose)];
     await page.mouse.move(pl.x, pl.y);
@@ -166,6 +168,13 @@ test.describe('dragging cards', () => {
     // Both moved: the canvas did, not the card.
     await expect.poll(async () => near(await centreOf(page, loose), by(pl))).toBe(true);
     expect(near(await centreOf(page, a), by(pa))).toBe(true);
+
+    // So does Space + drag.
+    await page.keyboard.down('Space');
+    await drag(page, by(pl), pl);
+    await page.keyboard.up('Space');
+    await expect.poll(async () => near(await centreOf(page, loose), pl)).toBe(true);
+    expect(near(await centreOf(page, a), pa)).toBe(true);
   });
 
   test('deleting the card while holding it at the edge stops the canvas scrolling', async ({

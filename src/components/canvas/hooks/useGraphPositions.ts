@@ -308,7 +308,7 @@ export const useGraphPositions = (doc: TPDocument, projection: GraphProjection):
     if (Object.keys(autoBase).length === 0) return autoBase;
     const sizeOf = (id: string) =>
       nodeSizeFor(doc, id, sizeOpts) ?? { width: NODE_WIDTH, height: NODE_MIN_HEIGHT };
-    const placed = placeAssumptionsNearEdges(doc, autoBase, sizeOf);
+    const placed = placeAssumptionsNearEdges(doc, autoBase, sizeOf, rawAuto);
     return Object.keys(placed).length > 0 ? { ...autoBase, ...placed } : autoBase;
   }, [autoBase, assumptionAnchorSig]);
 

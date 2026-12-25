@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EntityType, Group, GroupId } from '@/domain/types';
+import { setCanvasInstance } from '@/services/canvasRef';
 import {
   __clearClipboardForTest,
   copySelection,
@@ -400,6 +401,27 @@ describe('mergeDocIntoActive (Session 193 — insert a template into the current
       for (const q of placed.slice(i + 1)) {
         expect(Math.abs(p.x - q.x) >= 220 || Math.abs(p.y - q.y) >= 72).toBe(true);
       }
+    }
+  });
+
+  it('lands below a placed card that is taller than the minimum', () => {
+    const { source, sa } = makeSource();
+    const board = {
+      ...source,
+      diagramType: 'freeform' as const,
+      entities: Object.fromEntries(
+        Object.values(source.entities).map((e) => [e.id, { ...e, position: { x: 0, y: 100 } }])
+      ),
+    };
+    expect(board.entities[sa.id]).toBeDefined();
+    useDocumentStore.getState().newDocument('freeform');
+    const tall = seedEntity('Tall');
+    useDocumentStore.getState().setEntityPositions({ [tall.id]: { x: 0, y: 0 } });
+    setCanvasInstance({ getNodes: () => [{ id: tall.id, height: 300 }] } as never);
+    mergeDocIntoActive(board);
+    setCanvasInstance(null);
+    for (const e of Object.values(useDocumentStore.getState().doc.entities)) {
+      if (e.id !== tall.id) expect(e.position?.y).toBeGreaterThanOrEqual(300);
     }
   });
 

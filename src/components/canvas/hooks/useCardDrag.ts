@@ -126,6 +126,8 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
   const locked = useDocumentStore((s) => s.browseLocked);
   const isCoarse = useIsCoarsePointer();
   const altHeld = useKeyPress('Alt');
+  // Space + drag pans, also when it starts on a card.
+  const spaceHeld = useKeyPress('Space');
   const [drag, setDrag] = useState<DragPositions | null>(null);
 
   const canDrag = !locked && !isCoarse && LAYOUT_STRATEGY[doc.diagramType] !== 'manual';
@@ -133,7 +135,8 @@ export const useCardDrag = (doc: TPDocument, settledNodes: AnyTPNode[], settledE
     canDrag &&
     // A drag already under way must stay enabled when Alt is let go: React Flow
     // drops the gesture without an end event otherwise.
-    (allowsHandPlacement(doc.diagramType, layoutMode) || altHeld || drag !== null);
+    (drag !== null ||
+      (!spaceHeld && (allowsHandPlacement(doc.diagramType, layoutMode) || altHeld)));
 
   const { nodes, edges } = useMemo(
     () => overlayDrag(settledNodes, settledEdges, drag),

@@ -5,6 +5,7 @@ import { createEdge, createEntity } from '@/domain/factory';
 import { newGroupId } from '@/domain/ids';
 import { showsStoredPositions } from '@/domain/layoutStrategy';
 import type { CustomEntityClass, Edge, Entity, Group, GroupId, TPDocument } from '@/domain/types';
+import { getCanvasInstance } from '@/services/canvasRef';
 import { editActiveDoc } from '@/services/editActiveDoc';
 import { useDocumentStore } from '@/store';
 import { currentDoc } from '@/store/selectors';
@@ -277,19 +278,22 @@ const MERGE_OFFSET = 48;
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
-const boundsOf = (entities: readonly Entity[]): Box | null => {
+const boundsOf = (
+  entities: readonly Entity[],
+  heightOf: (id: string) => number = () => NODE_MIN_HEIGHT
+): Box | null => {
   const box: Box = {
     left: Number.POSITIVE_INFINITY,
     top: Number.POSITIVE_INFINITY,
     right: Number.NEGATIVE_INFINITY,
     bottom: Number.NEGATIVE_INFINITY,
   };
-  for (const { position: p } of entities) {
+  for (const { id, position: p } of entities) {
     if (!p) continue;
     box.left = Math.min(box.left, p.x);
     box.top = Math.min(box.top, p.y);
     box.right = Math.max(box.right, p.x + NODE_WIDTH);
-    box.bottom = Math.max(box.bottom, p.y + NODE_MIN_HEIGHT);
+    box.bottom = Math.max(box.bottom, p.y + heightOf(id));
   }
   return box.left <= box.right ? box : null;
 };
@@ -297,15 +301,20 @@ const boundsOf = (entities: readonly Entity[]): Box | null => {
 /** How far to move an inserted diagram: a small step, or below everything placed
  *  so far if it would land on it. */
 const mergeOffset = (doc: TPDocument, incoming: readonly Entity[]): { x: number; y: number } => {
-  const here = boundsOf(Object.values(doc.entities));
+  // Cards can be taller than the minimum (long titles, S&T facets); the canvas knows.
+  const heights = new Map(
+    getCanvasInstance()
+      ?.getNodes()
+      .map((n) => [n.id, n.height])
+  );
+  const here = boundsOf(Object.values(doc.entities), (id) => heights.get(id) ?? NODE_MIN_HEIGHT);
   const added = boundsOf(incoming);
   const step = { x: MERGE_OFFSET, y: MERGE_OFFSET };
   if (!here || !added || !showsStoredPositions(doc.diagramType)) return step;
   const apart =
     added.left + step.x > here.right ||
     added.right + step.x < here.left ||
-    added.top + step.y > here.bottom ||
-    added.bottom + step.y < here.top;
+    added.top + step.y > here.bottom;
   return apart ? step : { x: 0, y: here.bottom + MERGE_OFFSET - added.top };
 };
 
