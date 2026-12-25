@@ -584,13 +584,13 @@
   },
   {
     "date": "2026-12-25",
-    "linesTsJs": 166290,
-    "coveragePct": 95.19,
-    "tests": 5451,
-    "bundleKb": 874.5,
+    "linesTsJs": 167407,
+    "coveragePct": 95.16,
+    "tests": 5487,
+    "bundleKb": 877.1,
     "mutationScore": 72.8,
-    "featureManualPct": 99.6,
-    "featureBookPct": 66.5,
-    "featureExamplePct": 22.9
+    "featureManualPct": 99.7,
+    "featureBookPct": 66.8,
+    "featureExamplePct": 22.7
   }
 ]
