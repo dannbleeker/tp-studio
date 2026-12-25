@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-12-25T02:22:58.910Z",
-  "commit": "d40ab2b",
+  "generatedAt": "2026-12-25T07:06:42.716Z",
+  "commit": "5cb260a",
   "headline": {
-    "linesTsJs": 166242,
-    "tests": 5449,
-    "lineCoveragePct": 95.22,
-    "commits": 1270,
+    "linesTsJs": 166290,
+    "tests": 5451,
+    "lineCoveragePct": 95.19,
+    "commits": 1274,
     "ageDays": 227,
-    "trackedFiles": 1285,
+    "trackedFiles": 1286,
     "featureManualPct": 99.6,
     "featureBookPct": 66.5,
     "featureExamplePct": 22.9
@@ -20,8 +20,8 @@
     },
     {
       "category": "Unit tests",
-      "files": 467,
-      "lines": 75246
+      "files": 468,
+      "lines": 75294
     },
     {
       "category": "E2E tests (Playwright)",
@@ -46,50 +46,50 @@
   ],
   "coverage": {
     "lines": {
-      "pct": 95.22,
-      "covered": 16428,
+      "pct": 95.19,
+      "covered": 16422,
       "total": 17251
     },
     "statements": {
-      "pct": 92.83,
-      "covered": 18771,
+      "pct": 92.8,
+      "covered": 18765,
       "total": 20220
     },
     "functions": {
-      "pct": 93.07,
-      "covered": 3900,
+      "pct": 93,
+      "covered": 3897,
       "total": 4190
     },
     "branches": {
       "pct": 83.51,
-      "covered": 10693,
+      "covered": 10692,
       "total": 12803
     }
   },
   "tests": {
-    "unit": 5337,
+    "unit": 5339,
     "e2e": 112,
-    "durationMs": 215003,
+    "durationMs": 308485,
     "slowest": [
       {
         "file": "tests/perf/tier1.bench.test.ts",
-        "ms": 6540
-      },
-      {
-        "file": "tests/components/EntityInspector.test.tsx",
-        "ms": 3660
+        "ms": 10349
       },
       {
         "file": "tests/perf/validators.bench.test.ts",
-        "ms": 3401
+        "ms": 5541
       },
       {
         "file": "tests/domain/graphReach.test.ts",
-        "ms": 3285
+        "ms": 5353
       },
       {
-        "file": "tests/components/export/ExportPickerDialog.test.tsx",
-        "ms": 1922
+        "file": "tests/components/EntityInspector.test.tsx",
+        "ms": 4777
+      },
+      {
+        "file": "tests/components/MultiInspector.test.tsx",
+        "ms": 2091
       }
     ]
   },
@@ -847,8 +847,8 @@
   "git": {
     "born": "2026-05-11T13:45:43+02:00",
     "ageDays": 227,
-    "commits": 1270,
-    "commits7d": 7,
+    "commits": 1274,
+    "commits7d": 11,
     "authors": [
       {
         "name": "Dann Bleeker Pedersen",
@@ -856,11 +856,11 @@
       },
       {
         "name": "github-actions[bot]",
-        "count": 383
+        "count": 385
       },
       {
         "name": "Claude",
-        "count": 40
+        "count": 42
       },
       {
         "name": "dannbleeker",
@@ -872,9 +872,9 @@
       }
     ],
     "churn30d": {
-      "added": 8547,
-      "removed": 3490
+      "added": 8829,
+      "removed": 3690
     },
-    "changelogEntries": 427
+    "changelogEntries": 428
   }
 }

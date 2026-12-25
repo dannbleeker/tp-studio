@@ -584,9 +584,9 @@
   },
   {
     "date": "2026-12-25",
-    "linesTsJs": 166242,
-    "coveragePct": 95.22,
-    "tests": 5449,
+    "linesTsJs": 166290,
+    "coveragePct": 95.19,
+    "tests": 5451,
     "bundleKb": 874.5,
     "mutationScore": 72.8,
     "featureManualPct": 99.6,
